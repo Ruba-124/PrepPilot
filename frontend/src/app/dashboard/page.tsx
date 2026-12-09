@@ -14,7 +14,6 @@ import {
   Search,
   ArrowRight,
   Sparkles,
-  TrendingUp,
   AlertCircle,
   CheckCircle2,
   Clock,
@@ -144,19 +143,26 @@ export default function UserDashboardPage() {
   const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchDashboard = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await fetch("/api/user/dashboard");
       const json = await res.json();
-      if (res.status === 401 || !json.success) {
+      if (res.status === 401) {
         router.push("/login");
+        return;
+      }
+      if (!res.ok || !json.success) {
+        setError(json.error || "Failed to load dashboard data.");
         return;
       }
       setData(json);
     } catch (err) {
       console.warn("Failed to fetch candidate dashboard:", err);
+      setError("Network error loading dashboard. Please check your connection.");
     } finally {
       setLoading(false);
     }
@@ -360,6 +366,29 @@ export default function UserDashboardPage() {
               <span>Explore Programmes & Curriculum →</span>
             </Link>
           </div>
+
+          {/* Error Banner */}
+          {error && (
+            <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs font-bold text-red-700 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+              <button
+                onClick={fetchDashboard}
+                className="px-3 py-1.5 rounded-xl bg-white border border-red-200 text-red-700 hover:bg-red-100 transition shrink-0"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {loading && !data && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-pulse">
+              <div className="h-32 rounded-2xl bg-white border border-slate-200" />
+              <div className="h-32 rounded-2xl bg-white border border-slate-200" />
+            </div>
+          )}
 
           {/* Active Session Notice Card (if any) */}
           {inProgressSession && (

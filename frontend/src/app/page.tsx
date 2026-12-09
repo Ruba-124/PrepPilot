@@ -9,7 +9,6 @@ import {
   TrendingUp,
   ArrowRight,
   Play,
-  CheckCircle2,
   FileText,
   Target,
   Brain,
@@ -23,7 +22,6 @@ import {
   Check,
   ArrowUp,
   Cpu,
-  Activity,
 } from "lucide-react";
 
 export default function LandingPage() {

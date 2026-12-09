@@ -65,7 +65,7 @@ export default function AdminDashboardPage() {
         </div>
 
         <span className="text-xs font-bold text-slate-500 bg-white border border-slate-200 px-3 py-1.5 rounded-xl shadow-xs">
-          Live Database Feed
+          {loading ? "Loading Metrics…" : "Live Database Feed"}
         </span>
       </div>
 

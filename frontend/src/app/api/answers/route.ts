@@ -1,7 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { storage } from "@/lib/storage";
 import { evaluateAnswer } from "@/lib/gemini";
+import { getAuthenticatedUser } from "@/lib/auth-session";
 
 const submitAnswerSchema = z.object({
   questionId: z.string(),
@@ -9,8 +10,13 @@ const submitAnswerSchema = z.object({
   answerText: z.string().min(1, "Answer text cannot be empty"),
 });
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
+    const authenticated = await getAuthenticatedUser(req);
+    if (!authenticated) {
+      return NextResponse.json({ error: "Unauthenticated." }, { status: 401 });
+    }
+
     const body = await req.json();
     const parseResult = submitAnswerSchema.safeParse(body);
     if (!parseResult.success) {
@@ -27,6 +33,10 @@ export async function POST(req: Request) {
     const session = await storage.getSession(sessionId);
     if (!session) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
+    }
+
+    if (session.user_id !== authenticated.id && authenticated.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
     }
 
     const evaluation = await evaluateAnswer({

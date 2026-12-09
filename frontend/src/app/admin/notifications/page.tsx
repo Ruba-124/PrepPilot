@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Plus, Bell, CheckCircle2 } from "lucide-react";
+import { Plus, Bell } from "lucide-react";
 
 interface NotificationItem {
   id: string;

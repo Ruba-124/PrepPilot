@@ -235,7 +235,7 @@ export async function POST(request: NextRequest) {
       created_at: new Date().toISOString(),
     };
 
-    const { data: profileData, error: profileErr } = await adminDb
+    const { error: profileErr } = await adminDb
       .from("profiles")
       .upsert(newProfile, { onConflict: "id" })
       .select()

@@ -120,9 +120,9 @@ export async function middleware(request: NextRequest) {
   }
 
   // ------------------------------------------------------------
-  // USER PROTECTED ROUTES (/dashboard, /upload, /interview)
+  // USER PROTECTED ROUTES (/dashboard, /my-learning, /upload, /interview)
   // ------------------------------------------------------------
-  const protectedRoutes = ["/dashboard", "/upload", "/interview"];
+  const protectedRoutes = ["/dashboard", "/my-learning", "/upload", "/interview"];
   const isProtected = protectedRoutes.some((route) =>
     pathname.startsWith(route)
   );

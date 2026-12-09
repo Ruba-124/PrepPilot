@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseClient } from "@/lib/supabase";
-import { Eye, EyeOff, ArrowLeft, Shield, Clock, CheckCircle } from "lucide-react";
+import { Eye, EyeOff, ArrowLeft, Shield } from "lucide-react";
 
 export default function AdminLoginPage() {
   const router = useRouter();

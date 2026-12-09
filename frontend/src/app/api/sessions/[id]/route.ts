@@ -1,15 +1,25 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { storage } from "@/lib/storage";
+import { getAuthenticatedUser } from "@/lib/auth-session";
 
 export async function GET(
-  _req: Request,
+  req: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    const authenticated = await getAuthenticatedUser(req);
+    if (!authenticated) {
+      return NextResponse.json({ error: "Unauthenticated." }, { status: 401 });
+    }
+
     const { id } = params;
     const session = await storage.getSession(id);
     if (!session) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
+    }
+
+    if (session.user_id !== authenticated.id && authenticated.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
     }
 
     const questions = await storage.getQuestions(id);

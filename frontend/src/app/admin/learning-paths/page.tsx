@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
-import Link from "next/link";
+import { useState, useEffect, useMemo, useCallback, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   GraduationCap,
@@ -12,7 +11,6 @@ import {
   Plus,
   RotateCcw,
   Clock,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Trash2,
@@ -25,7 +23,6 @@ import {
   ArrowUp,
   ArrowDown,
   ExternalLink,
-  FileText,
 } from "lucide-react";
 
 export interface LearningModule {
@@ -95,7 +92,7 @@ const DOMAIN_THEMES: Record<string, { bg: string; text: string; border: string }
   "Core CS & Algorithms": { bg: "bg-rose-50", text: "text-rose-700", border: "border-rose-200" },
 };
 
-export default function AdminLearningPathsPage() {
+function AdminLearningPathsContent() {
   const searchParams = useSearchParams();
   const initialProgramFilter = searchParams.get("programId") || "all";
 
@@ -1597,5 +1594,20 @@ export default function AdminLearningPathsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function AdminLearningPathsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-8 max-w-7xl mx-auto space-y-4 animate-pulse">
+          <div className="h-10 w-64 rounded-xl bg-slate-200" />
+          <div className="h-44 rounded-2xl bg-white border border-slate-200" />
+        </div>
+      }
+    >
+      <AdminLearningPathsContent />
+    </Suspense>
   );
 }

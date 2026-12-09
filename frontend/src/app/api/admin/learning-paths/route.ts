@@ -216,6 +216,22 @@ export async function POST(request: NextRequest) {
     }
 
     const cleanTitle = title.trim();
+
+    // Prevent duplicate learning path titles inside the same programme
+    const { data: existingLp } = await supabase
+      .from("learning_paths")
+      .select("id")
+      .eq("program_id", assignedProgramId)
+      .ilike("title", cleanTitle)
+      .maybeSingle();
+
+    if (existingLp) {
+      return NextResponse.json(
+        { error: `A learning path named "${cleanTitle}" already exists in this programme.` },
+        { status: 409 }
+      );
+    }
+
     const cleanDomain = (domain || parentProg.domain || parentProg.category || "General").trim();
     const cleanDifficulty = normalizeDifficulty(difficultyLevel || difficulty_level);
     const cleanDuration = (duration || "4 Weeks").trim();
@@ -223,6 +239,21 @@ export async function POST(request: NextRequest) {
       ? status.toLowerCase()
       : "active";
     const cleanOrder = Number(displayOrder || display_order || 0);
+
+    const validModules = Array.isArray(modules)
+      ? modules.filter((m: any) => m && typeof m.title === "string" && m.title.trim().length > 0)
+      : [];
+
+    // Enforce backend validation: publishing as active requires at least one module
+    if (cleanStatus === "active" && validModules.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            "A learning path must contain at least one module before it can be published as Active. Save as Draft or add modules first.",
+        },
+        { status: 400 }
+      );
+    }
 
     // 2. Insert into public.learning_paths
     const newPath = {
@@ -248,8 +279,8 @@ export async function POST(request: NextRequest) {
 
     // 3. Insert initial modules if supplied
     const insertedModules: any[] = [];
-    if (Array.isArray(modules) && modules.length > 0) {
-      const moduleInserts = modules.map((m: any, index: number) => ({
+    if (validModules.length > 0) {
+      const moduleInserts = validModules.map((m: any, index: number) => ({
         learning_path_id: createdPath.id,
         title: (m.title || `Module ${index + 1}`).trim(),
         description: (m.description || "").trim(),
@@ -267,7 +298,8 @@ export async function POST(request: NextRequest) {
         .insert(moduleInserts)
         .select();
 
-      if (!modErr && modData) {
+      if (modErr) throw modErr;
+      if (modData) {
         insertedModules.push(...modData);
       }
     }
@@ -357,6 +389,32 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json(
           { error: "Learning Path ID and Module title are required." },
           { status: 400 }
+        );
+      }
+
+      // Verify parent learning path exists
+      const { data: existingPath, error: lpErr } = await supabase
+        .from("learning_paths")
+        .select("id")
+        .eq("id", pathId)
+        .maybeSingle();
+
+      if (lpErr || !existingPath) {
+        return NextResponse.json({ error: "Learning path not found." }, { status: 404 });
+      }
+
+      const cleanModTitle = module.title.trim();
+      const { data: dupMod } = await supabase
+        .from("learning_modules")
+        .select("id")
+        .eq("learning_path_id", pathId)
+        .ilike("title", cleanModTitle)
+        .maybeSingle();
+
+      if (dupMod) {
+        return NextResponse.json(
+          { error: `A module named "${cleanModTitle}" already exists in this learning path.` },
+          { status: 409 }
         );
       }
 
@@ -543,6 +601,21 @@ export async function PATCH(request: NextRequest) {
           { status: 400 }
         );
       }
+
+      if (lower === "active") {
+        const { count: modCount } = await supabase
+          .from("learning_modules")
+          .select("*", { count: "exact", head: true })
+          .eq("learning_path_id", id);
+
+        if (!modCount || modCount === 0) {
+          return NextResponse.json(
+            { error: "Cannot publish learning path as Active until it contains at least one module." },
+            { status: 400 }
+          );
+        }
+      }
+
       updates.status = lower;
     }
 

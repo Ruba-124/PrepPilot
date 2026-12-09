@@ -242,64 +242,96 @@ alter table public.interview_reports enable row level security;
 alter table public.admin_audit_logs enable row level security;
 alter table public.admin_notifications enable row level security;
 
--- Profiles: Owner read/write, Admin read
-create policy "profiles: owner read/write" on public.profiles
-  for all using (auth.uid() = id or exists (
+-- Helper function to check admin role without recursive RLS evaluation
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
     select 1 from public.profiles where id = auth.uid() and role = 'admin'
-  )) with check (auth.uid() = id or exists (
-    select 1 from public.profiles where id = auth.uid() and role = 'admin'
-  ));
+  );
+$$;
+
+-- Profiles: Owner read/write (cannot escalate own role), Admin full access
+create policy "profiles: owner read" on public.profiles
+  for select using (auth.uid() = id or public.is_admin());
+
+create policy "profiles: owner insert" on public.profiles
+  for insert with check ((auth.uid() = id and role = 'user') or public.is_admin());
+
+create policy "profiles: owner update" on public.profiles
+  for update using (auth.uid() = id or public.is_admin())
+  with check (
+    (auth.uid() = id and role = (select role from public.profiles where id = auth.uid()))
+    or public.is_admin()
+  );
+
+create policy "profiles: admin delete" on public.profiles
+  for delete using (public.is_admin());
 
 -- Programs: Public/Active read, Admin write
 create policy "programs: read active" on public.programs
-  for select using (status = 'active' or exists (
-    select 1 from public.profiles where id = auth.uid() and role = 'admin'
-  ));
+  for select using (status = 'active' or public.is_admin());
 
 create policy "programs: admin write" on public.programs
-  for all using (exists (
-    select 1 from public.profiles where id = auth.uid() and role = 'admin'
-  ));
+  for all using (public.is_admin()) with check (public.is_admin());
 
--- Learning Paths: Active read, Admin write
+-- Learning Paths: Active read (only if parent programme is active), Admin write
 create policy "learning_paths: read active" on public.learning_paths
-  for select using (status = 'active' or exists (
-    select 1 from public.profiles where id = auth.uid() and role = 'admin'
-  ));
+  for select using (
+    (status = 'active' and exists (
+      select 1 from public.programs p where p.id = program_id and p.status = 'active'
+    )) or public.is_admin()
+  );
 
 create policy "learning_paths: admin write" on public.learning_paths
-  for all using (exists (
-    select 1 from public.profiles where id = auth.uid() and role = 'admin'
-  ));
+  for all using (public.is_admin()) with check (public.is_admin());
 
--- Learning Modules: Read if path active, Admin write
+-- Learning Modules: Read if path and parent programme are active, Admin write
 create policy "learning_modules: read active" on public.learning_modules
   for select using (exists (
-    select 1 from public.learning_paths lp 
-    where lp.id = learning_path_id 
-      and (lp.status = 'active' or exists (
-        select 1 from public.profiles where id = auth.uid() and role = 'admin'
-      ))
+    select 1 from public.learning_paths lp
+    join public.programs p on p.id = lp.program_id
+    where lp.id = learning_path_id
+      and ((lp.status = 'active' and p.status = 'active') or public.is_admin())
   ));
 
 create policy "learning_modules: admin write" on public.learning_modules
-  for all using (exists (
-    select 1 from public.profiles where id = auth.uid() and role = 'admin'
-  ));
+  for all using (public.is_admin()) with check (public.is_admin());
 
--- Program Enrollments: Owner read/write, Admin oversight
-create policy "program_enrollments: owner read/write" on public.program_enrollments
-  for all using (user_id = auth.uid() or exists (
-    select 1 from public.profiles where id = auth.uid() and role = 'admin'
-  ));
+-- Program Enrollments: Owner read, enrol only in active programmes, Admin oversight
+create policy "program_enrollments: owner read" on public.program_enrollments
+  for select using (user_id = auth.uid() or public.is_admin());
 
--- Module Progress: Owner read/write, Admin oversight
+create policy "program_enrollments: owner insert active" on public.program_enrollments
+  for insert with check (
+    (user_id = auth.uid() and exists (
+      select 1 from public.programs p where p.id = program_id and p.status = 'active'
+    )) or public.is_admin()
+  );
+
+create policy "program_enrollments: owner update" on public.program_enrollments
+  for update using (user_id = auth.uid() or public.is_admin())
+  with check (user_id = auth.uid() or public.is_admin());
+
+create policy "program_enrollments: admin delete" on public.program_enrollments
+  for delete using (public.is_admin());
+
+-- Module Progress: Owner read/write (only for enrolled programmes), Admin oversight
 create policy "module_progress: student and admin access" on public.module_progress
-  for all using (user_id = auth.uid() or exists (
-    select 1 from public.profiles where id = auth.uid() and role = 'admin'
-  )) with check (user_id = auth.uid() or exists (
-    select 1 from public.profiles where id = auth.uid() and role = 'admin'
-  ));
+  for all using (user_id = auth.uid() or public.is_admin())
+  with check (
+    (user_id = auth.uid() and exists (
+      select 1
+      from public.learning_modules lm
+      join public.learning_paths lp on lp.id = lm.learning_path_id
+      join public.program_enrollments pe on pe.program_id = lp.program_id
+      where lm.id = module_id and pe.user_id = auth.uid()
+    )) or public.is_admin()
+  );
 
 -- Sessions & Assessment policies
 create policy "sessions: owner read/write" on public.sessions

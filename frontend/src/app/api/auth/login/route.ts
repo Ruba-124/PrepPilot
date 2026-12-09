@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/admin-auth";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { SESSION_COOKIE_NAME } from "@/lib/auth-session";
+import { SESSION_COOKIE_NAME, SESSION_SIG_COOKIE_NAME, signSessionValue } from "@/lib/auth-session";
 import { MOCK_AUTH_COOKIE } from "@/lib/mock-auth";
 
 export async function POST(request: NextRequest) {
@@ -94,35 +94,6 @@ export async function POST(request: NextRequest) {
       console.warn("Supabase Auth signInWithPassword attempt warning:", err);
     }
 
-    // 2. Fallback check: look up user directly in public.profiles table
-    if (!authenticatedUser && adminDb) {
-      // Find profile by ID or email metadata
-      const { data: profiles } = await adminDb
-        .from("profiles")
-        .select("*")
-        .limit(50);
-
-      if (profiles && profiles.length > 0) {
-        // Find profile matching email handle or first candidate
-        const match =
-          profiles.find(
-            (p) =>
-              p.full_name?.toLowerCase().includes(cleanEmail.split("@")[0]) ||
-              cleanEmail.includes(p.full_name?.toLowerCase().split(" ")[0] || "xyz")
-          ) || profiles[0];
-
-        if (match) {
-          authenticatedUser = {
-            id: match.id,
-            email: cleanEmail,
-            fullName: match.full_name || "User",
-            targetRole: match.target_role || "Software Engineer",
-            role: match.role === "admin" ? "admin" : "user",
-          };
-        }
-      }
-    }
-
     if (!authenticatedUser) {
       return NextResponse.json(
         { error: "Invalid email or password. Please check your credentials or create a new account." },
@@ -163,12 +134,20 @@ export async function POST(request: NextRequest) {
     });
 
     response.cookies.set({
-      name: MOCK_AUTH_COOKIE,
-      value: encodedSession,
-      httpOnly: false,
+      name: SESSION_SIG_COOKIE_NAME,
+      value: signSessionValue(encodedSession),
+      httpOnly: true,
       sameSite: "lax",
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
+    });
+
+    // Clear any stale mock session cookie so real admin/student accounts are never treated as mock sessions
+    response.cookies.set({
+      name: MOCK_AUTH_COOKIE,
+      value: "",
+      path: "/",
+      maxAge: 0,
     });
 
     return response;

@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createSupabaseClient } from "@/lib/supabase";
 import { Eye, EyeOff, ArrowLeft, Laptop, Clock, CheckCircle, Sparkles } from "lucide-react";
 
 export default function UserLoginPage() {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/admin-auth";
-import { SESSION_COOKIE_NAME } from "@/lib/auth-session";
+import { SESSION_COOKIE_NAME, SESSION_SIG_COOKIE_NAME, signSessionValue } from "@/lib/auth-session";
 import { MOCK_AUTH_COOKIE } from "@/lib/mock-auth";
 import { storage } from "@/lib/storage";
 
@@ -35,59 +35,62 @@ export async function POST(request: NextRequest) {
     const cleanRole = targetRole?.trim() || null;
 
     const adminDb = getSupabaseAdminClient();
-    let userId: string = "";
+    if (!adminDb) {
+      return NextResponse.json(
+        { error: "Authentication service is not configured." },
+        { status: 500 }
+      );
+    }
 
-    if (adminDb) {
-      // Check if profile with this email or ID already exists in database
-      const { data: existingProfiles } = await adminDb
-        .from("profiles")
-        .select("id, full_name")
-        .eq("full_name", cleanName);
-
-      // Check Supabase auth admin to create user with auto email confirmation
-      const { data: authUser, error: authError } = await adminDb.auth.admin.createUser({
-        email: cleanEmail,
-        password: password,
-        email_confirm: true,
-        user_metadata: {
-          full_name: cleanName,
-          target_role: cleanRole,
-          role: "user",
-        },
-      });
-
-      if (authError) {
-        // If user already registered in Supabase Auth
-        if (authError.message.includes("already registered") || authError.message.includes("already been registered")) {
-          return NextResponse.json(
-            { error: "An account with this email address already exists. Please log in instead." },
-            { status: 400 }
-          );
-        }
-
-        console.warn("Supabase Auth admin createUser error, falling back to database profile creation:", authError.message);
-        userId = crypto.randomUUID();
-      } else if (authUser?.user?.id) {
-        userId = authUser.user.id;
-      } else {
-        userId = crypto.randomUUID();
-      }
-
-      // Explicitly insert into public.profiles table in Supabase PostgreSQL
-      const profileRecord = {
-        id: userId,
+    // Create user in Supabase Auth with auto email confirmation
+    const { data: authUser, error: authError } = await adminDb.auth.admin.createUser({
+      email: cleanEmail,
+      password,
+      email_confirm: true,
+      user_metadata: {
         full_name: cleanName,
         target_role: cleanRole,
         role: "user",
-        created_at: new Date().toISOString(),
-      };
+      },
+    });
 
-      const { error: dbError } = await adminDb.from("profiles").upsert(profileRecord, { onConflict: "id" });
-      if (dbError) {
-        console.error("Failed to upsert profile in Supabase profiles:", dbError);
+    if (authError) {
+      if (
+        authError.message.includes("already registered") ||
+        authError.message.includes("already been registered")
+      ) {
+        return NextResponse.json(
+          { error: "An account with this email address already exists. Please log in instead." },
+          { status: 400 }
+        );
       }
-    } else {
-      userId = crypto.randomUUID();
+
+      return NextResponse.json(
+        { error: authError.message || "Failed to register authentication account." },
+        { status: 500 }
+      );
+    }
+
+    const userId = authUser?.user?.id;
+    if (!userId) {
+      return NextResponse.json(
+        { error: "Failed to provision user ID from authentication service." },
+        { status: 500 }
+      );
+    }
+
+    // Explicitly insert into public.profiles table in Supabase PostgreSQL
+    const profileRecord = {
+      id: userId,
+      full_name: cleanName,
+      target_role: cleanRole,
+      role: "user",
+      created_at: new Date().toISOString(),
+    };
+
+    const { error: dbError } = await adminDb.from("profiles").upsert(profileRecord, { onConflict: "id" });
+    if (dbError) {
+      console.error("Failed to upsert profile in Supabase profiles:", dbError);
     }
 
     // Also persist in storage abstraction for local fallback if any
@@ -129,23 +132,31 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Set secure HTTP session cookies on the response
+    // Set session cookies + httpOnly HMAC signature cookie
     response.cookies.set({
       name: SESSION_COOKIE_NAME,
       value: encodedSession,
       httpOnly: false,
       sameSite: "lax",
       path: "/",
-      maxAge: 60 * 60 * 24 * 7, // 7 days
+      maxAge: 60 * 60 * 24 * 7,
     });
 
     response.cookies.set({
-      name: MOCK_AUTH_COOKIE,
-      value: encodedSession,
-      httpOnly: false,
+      name: SESSION_SIG_COOKIE_NAME,
+      value: signSessionValue(encodedSession),
+      httpOnly: true,
       sameSite: "lax",
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
+    });
+
+    // Clear any prior mock session cookie
+    response.cookies.set({
+      name: MOCK_AUTH_COOKIE,
+      value: "",
+      path: "/",
+      maxAge: 0,
     });
 
     return response;

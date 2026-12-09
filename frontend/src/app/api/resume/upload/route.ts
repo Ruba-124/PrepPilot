@@ -1,20 +1,23 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 // @ts-expect-error pdf-parse has no bundled types
 import pdfParse from "pdf-parse/lib/pdf-parse.js";
 import { indexResumeChunks } from "@/lib/pinecone";
 import { storage } from "@/lib/storage";
 import { getAuthenticatedUser } from "@/lib/auth-session";
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
+    const authenticated = await getAuthenticatedUser(req);
+    if (!authenticated) {
+      return NextResponse.json(
+        { error: "Unauthenticated. Please log in to upload a resume." },
+        { status: 401 }
+      );
+    }
+
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
-    const authenticated = await getAuthenticatedUser();
-    const paramUserId = formData.get("userId") as string;
-    const userId =
-      paramUserId && paramUserId !== "00000000-0000-0000-0000-000000000000"
-        ? paramUserId
-        : authenticated?.id || "00000000-0000-0000-0000-000000000000";
+    const userId = authenticated.id;
 
     if (!file) {
       return NextResponse.json({ error: "PDF resume file is required" }, { status: 400 });
@@ -50,8 +53,8 @@ export async function POST(req: Request) {
     });
 
     await storage.saveResumeText(userId, resumeText, {
-      full_name: authenticated?.fullName,
-      target_role: authenticated?.targetRole,
+      full_name: authenticated.fullName,
+      target_role: authenticated.targetRole,
     });
 
     return NextResponse.json({

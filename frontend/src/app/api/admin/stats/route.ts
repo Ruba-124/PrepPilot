@@ -44,7 +44,7 @@ export async function GET() {
     });
 
     // 2. Fetch sessions stats
-    const { data: sessions, error: sErr } = await supabase
+    const { data: sessions } = await supabase
       .from("sessions")
       .select("id, role, domain, status, overall_score, created_at, user_id")
       .order("created_at", { ascending: false });
@@ -69,10 +69,15 @@ export async function GET() {
 
     const atRiskUsers = validScores.filter((sc) => sc < 60).length;
 
-    // 3. Programs stats
+    // 3. Programs & Learning Paths stats
     const { data: programs } = await supabase.from("programs").select("id, status");
     const totalPrograms = programs?.length || 0;
     const activePrograms = programs?.filter((p) => p.status === "active").length || 0;
+
+    const { count: learningPathsCount } = await supabase
+      .from("learning_paths")
+      .select("*", { count: "exact", head: true });
+    const totalLearningPaths = learningPathsCount ?? totalPrograms;
 
     // 4. Recent activity from DB (Audit logs + new signups + sessions)
     const { data: auditLogs } = await supabase
@@ -117,7 +122,7 @@ export async function GET() {
         activeUsers,
         totalPrograms,
         activePrograms,
-        totalLearningPaths: totalPrograms,
+        totalLearningPaths,
         totalAssessments,
         avgCompletionRate,
         avgPerformance,

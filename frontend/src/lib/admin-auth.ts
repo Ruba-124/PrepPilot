@@ -208,7 +208,7 @@ export async function logAdminAuditAction(params: {
       admin_user_id: params.adminUserId,
       action: params.action,
       target_type: params.targetType || null,
-      targetId: params.targetId || null,
+      target_id: params.targetId || null,
       metadata: params.metadata || {},
       created_at: new Date().toISOString(),
     });

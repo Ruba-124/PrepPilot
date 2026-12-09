@@ -1,12 +1,27 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { storage } from "@/lib/storage";
+import { getAuthenticatedUser } from "@/lib/auth-session";
 
 export async function POST(
-  _req: Request,
+  req: NextRequest,
   { params }: { params: { sessionId: string } }
 ) {
   try {
+    const authenticated = await getAuthenticatedUser(req);
+    if (!authenticated) {
+      return NextResponse.json({ error: "Unauthenticated." }, { status: 401 });
+    }
+
     const { sessionId } = params;
+    const session = await storage.getSession(sessionId);
+    if (!session) {
+      return NextResponse.json({ error: "Session not found" }, { status: 404 });
+    }
+
+    if (session.user_id !== authenticated.id && authenticated.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    }
+
     const answers = await storage.getAnswers(sessionId);
     const validScores = answers
       .map((a) => a.score)

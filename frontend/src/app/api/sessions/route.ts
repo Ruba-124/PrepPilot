@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { storage } from "@/lib/storage";
 import { generateQuestions } from "@/lib/gemini";
@@ -16,21 +16,21 @@ const createSessionSchema = z.object({
   questionCount: z.number().int().min(2).max(15).optional().default(5),
 });
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
+    const authenticated = await getAuthenticatedUser(req);
+    if (!authenticated) {
+      return NextResponse.json({ error: "Unauthenticated. Please log in first." }, { status: 401 });
+    }
+
     const body = await req.json();
     const parseResult = createSessionSchema.safeParse(body);
     if (!parseResult.success) {
       return NextResponse.json({ error: parseResult.error.flatten() }, { status: 400 });
     }
 
-    const { userId: bodyUserId, role, domain, difficulty, useResume, questionCount } = parseResult.data;
-    const authenticated = await getAuthenticatedUser();
-
-    const userId =
-      bodyUserId && bodyUserId !== "00000000-0000-0000-0000-000000000000"
-        ? bodyUserId
-        : authenticated?.id || "00000000-0000-0000-0000-000000000000";
+    const { role, domain, difficulty, useResume, questionCount } = parseResult.data;
+    const userId = authenticated.id;
 
     let resumeChunks: string[] = [];
     let resumeText: string | undefined;
@@ -87,11 +87,27 @@ export async function POST(req: Request) {
   }
 }
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   try {
+    const authenticated = await getAuthenticatedUser(req);
+    if (!authenticated) {
+      return NextResponse.json({ error: "Unauthenticated. Please log in first." }, { status: 401 });
+    }
+
     const { searchParams } = new URL(req.url);
-    const authenticated = await getAuthenticatedUser();
-    const userId = searchParams.get("userId") || authenticated?.id || "00000000-0000-0000-0000-000000000000";
+    const requestedUserId = searchParams.get("userId");
+    if (
+      requestedUserId &&
+      requestedUserId !== authenticated.id &&
+      authenticated.role !== "admin"
+    ) {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    }
+
+    const userId =
+      requestedUserId && authenticated.role === "admin"
+        ? requestedUserId
+        : authenticated.id;
     const sessions = await storage.listSessions(userId);
     return NextResponse.json({ sessions });
   } catch (err) {

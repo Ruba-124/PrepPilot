@@ -35,7 +35,7 @@ export default function InterviewPage({ params }: { params: { sessionId: string 
   // Voice Mode & Text-to-Speech (Agent speaks)
   const [voiceMode, setVoiceMode] = useState(true);
   const [isAgentSpeaking, setIsAgentSpeaking] = useState(false);
-  const [speechRate, setSpeechRate] = useState(1.0);
+  const [speechRate] = useState(1.0);
   const [autoListenAfterQuestion, setAutoListenAfterQuestion] = useState(true);
   const [hasStartedVoiceSession, setHasStartedVoiceSession] = useState(false);
 

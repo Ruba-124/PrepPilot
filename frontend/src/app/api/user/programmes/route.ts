@@ -3,6 +3,8 @@ import { getAuthenticatedUser } from "@/lib/auth-session";
 import { getSupabaseAdminClient } from "@/lib/admin-auth";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const user = await getAuthenticatedUser(request);

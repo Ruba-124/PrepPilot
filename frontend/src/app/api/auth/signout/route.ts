@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME } from "@/lib/auth-session";
+import { SESSION_COOKIE_NAME, SESSION_SIG_COOKIE_NAME } from "@/lib/auth-session";
 import { MOCK_AUTH_COOKIE } from "@/lib/mock-auth";
 
 export async function POST(request: NextRequest) {
@@ -9,6 +9,13 @@ export async function POST(request: NextRequest) {
   // Delete all authentication cookies across all domains and paths
   response.cookies.set({
     name: SESSION_COOKIE_NAME,
+    value: "",
+    path: "/",
+    maxAge: 0,
+  });
+
+  response.cookies.set({
+    name: SESSION_SIG_COOKIE_NAME,
     value: "",
     path: "/",
     maxAge: 0,

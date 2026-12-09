@@ -3,10 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { checkApiHealth, createSession, uploadResume, type ApiHealth, type ResumeUploadResult } from "@/lib/api";
-import { createSupabaseClient } from "@/lib/supabase";
-import { getClientMockSession } from "@/lib/mock-auth";
-import { Upload, FileText, CheckCircle2, ArrowRight, Sparkles, ArrowLeft } from "lucide-react";
+import { checkApiHealth, createSession, uploadResume, type ResumeUploadResult } from "@/lib/api";
+import { Upload, CheckCircle2, ArrowRight, Sparkles, ArrowLeft } from "lucide-react";
 
 const FALLBACK_USER_ID = "00000000-0000-0000-0000-000000000000";
 
@@ -23,7 +21,7 @@ export default function UploadPage() {
   const router = useRouter();
   const [userId, setUserId] = useState(FALLBACK_USER_ID);
   const [role, setRole] = useState("");
-  const [domain, setDomain] = useState("");
+  const [domain] = useState("");
   const [difficulty, setDifficulty] = useState<"entry" | "mid" | "senior">("mid");
   const [questionCount, setQuestionCount] = useState(5);
   const [file, setFile] = useState<File | null>(null);
@@ -34,7 +32,6 @@ export default function UploadPage() {
 
   const [startingSession, setStartingSession] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [health, setHealth] = useState<ApiHealth | null>(null);
 
   useEffect(() => {
     fetch("/api/user/me")
@@ -50,7 +47,6 @@ export default function UploadPage() {
       .catch((err) => console.warn("Failed to load user profile:", err));
 
     checkApiHealth()
-      .then(setHealth)
       .catch((err) => console.warn("API health check:", err));
   }, [role]);
 

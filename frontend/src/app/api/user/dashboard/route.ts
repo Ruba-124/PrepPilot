@@ -4,24 +4,42 @@ import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getAuthenticatedUser } from "@/lib/auth-session";
 import { storage } from "@/lib/storage";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const authenticated = await getAuthenticatedUser(request);
-    const { searchParams } = new URL(request.url);
-    let userId = searchParams.get("userId");
-
-    // If userId not provided in query, use the authenticated user's ID from session cookie
-    if (!userId || userId === "null" || userId === "undefined") {
-      userId = authenticated?.id || null;
-    }
-
-    // If still no userId found and no valid session exists, return 401
-    if (!userId) {
+    if (!authenticated) {
       return NextResponse.json(
         { success: false, error: "Unauthenticated. Please sign in to view your dashboard." },
         { status: 401 }
       );
     }
+
+    const { searchParams } = new URL(request.url);
+    const requestedUserId = searchParams.get("userId");
+
+    // Enforce strict tenant isolation: students can only read their own dashboard/progress
+    if (
+      requestedUserId &&
+      requestedUserId !== "null" &&
+      requestedUserId !== "undefined" &&
+      requestedUserId !== authenticated.id &&
+      authenticated.role !== "admin"
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Forbidden. You may only access your own learning progress and dashboard." },
+        { status: 403 }
+      );
+    }
+
+    const userId =
+      requestedUserId &&
+      requestedUserId !== "null" &&
+      requestedUserId !== "undefined" &&
+      authenticated.role === "admin"
+        ? requestedUserId
+        : authenticated.id;
 
     const adminDb = getSupabaseAdminClient();
     const supabase = adminDb || (await createSupabaseServerClient());

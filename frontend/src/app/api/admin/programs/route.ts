@@ -142,7 +142,6 @@ export async function POST(request: NextRequest) {
       thumbnailUrl,
       thumbnail_url,
       status,
-      action,
     } = body;
 
     const adminDb = getSupabaseAdminClient();
@@ -153,6 +152,21 @@ export async function POST(request: NextRequest) {
     }
 
     const cleanTitle = title.trim();
+
+    // Prevent duplicate programme records with the same title
+    const { data: existingProg } = await supabase
+      .from("programs")
+      .select("id")
+      .ilike("title", cleanTitle)
+      .maybeSingle();
+
+    if (existingProg) {
+      return NextResponse.json(
+        { error: `A programme named "${cleanTitle}" already exists.` },
+        { status: 409 }
+      );
+    }
+
     const cleanCategory = (category || domain || "General").trim();
     const cleanDifficulty = normalizeDifficulty(difficultyLevel || difficulty_level);
     const cleanDuration = (duration || "8 Weeks").trim();
@@ -160,6 +174,13 @@ export async function POST(request: NextRequest) {
       ? status.toLowerCase()
       : "active";
     const cleanThumbnail = (thumbnailUrl || thumbnail_url || "").trim() || null;
+
+    if (cleanThumbnail && !/^https?:\/\/.+/i.test(cleanThumbnail)) {
+      return NextResponse.json(
+        { error: "Thumbnail URL must be a valid http(s) URL." },
+        { status: 400 }
+      );
+    }
 
     const newProgram = {
       title: cleanTitle,

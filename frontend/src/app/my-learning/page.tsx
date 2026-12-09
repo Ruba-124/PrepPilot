@@ -106,8 +106,6 @@ export default function MyLearningPage() {
   // Data state
   const [availablePrograms, setAvailablePrograms] = useState<StudentProgramme[]>([]);
   const [enrolledPrograms, setEnrolledPrograms] = useState<StudentProgramme[]>([]);
-  const [myLearningPaths, setMyLearningPaths] = useState<StudentLearningPath[]>([]);
-  const [completedModules, setCompletedModules] = useState<any[]>([]);
   const [nextPendingModule, setNextPendingModule] = useState<any | null>(null);
   const [stats, setStats] = useState({
     enrolledCount: 0,
@@ -118,6 +116,7 @@ export default function MyLearningPage() {
   });
 
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [enrollingId, setEnrollingId] = useState<string | null>(null);
   const [togglingModuleId, setTogglingModuleId] = useState<string | null>(null);
 
@@ -125,8 +124,12 @@ export default function MyLearningPage() {
   const [search, setSearch] = useState("");
   const [selectedDomain, setSelectedDomain] = useState("All");
 
-  // Selected Programme for detailed syllabus view
-  const [selectedProgramme, setSelectedProgramme] = useState<StudentProgramme | null>(null);
+  // Selected Programme ID for detailed syllabus view (derived so it never triggers refetch loops)
+  const [selectedProgrammeId, setSelectedProgrammeId] = useState<string | null>(null);
+  const selectedProgramme = useMemo(
+    () => availablePrograms.find((p) => p.id === selectedProgrammeId) || null,
+    [availablePrograms, selectedProgrammeId]
+  );
   // Active expanded path ID inside syllabus viewer
   const [expandedPathId, setExpandedPathId] = useState<string | null>(null);
 
@@ -135,18 +138,21 @@ export default function MyLearningPage() {
 
   // Fetch Programmes & Enrollments
   const fetchProgrammesData = useCallback(async () => {
+    setError(null);
     try {
       const res = await fetch("/api/user/programmes");
       const json = await res.json();
-      if (res.status === 401 || !json.success) {
+      if (res.status === 401) {
         router.push("/login");
+        return;
+      }
+      if (!res.ok || !json.success) {
+        setError(json.error || "Failed to load programmes and learning paths.");
         return;
       }
 
       setAvailablePrograms(json.availablePrograms || []);
       setEnrolledPrograms(json.enrolledPrograms || []);
-      setMyLearningPaths(json.myLearningPaths || []);
-      setCompletedModules(json.completedModules || []);
       setNextPendingModule(json.nextPendingModule || null);
       setStats(
         json.stats || {
@@ -157,20 +163,13 @@ export default function MyLearningPage() {
           overallProgress: 0,
         }
       );
-
-      // If user had selected a programme, update its reference
-      if (selectedProgramme) {
-        const updated = (json.availablePrograms || []).find(
-          (p: StudentProgramme) => p.id === selectedProgramme.id
-        );
-        if (updated) setSelectedProgramme(updated);
-      }
     } catch (err) {
       console.warn("Failed to fetch student programmes:", err);
+      setError("Network error loading your learning programmes. Please try again.");
     } finally {
       setLoading(false);
     }
-  }, [router, selectedProgramme]);
+  }, [router]);
 
   useEffect(() => {
     fetchProgrammesData();
@@ -233,22 +232,6 @@ export default function MyLearningPage() {
         })),
       }))
     );
-
-    if (selectedProgramme) {
-      setSelectedProgramme((prev) =>
-        prev
-          ? {
-              ...prev,
-              learningPaths: prev.learningPaths.map((lp) => ({
-                ...lp,
-                modules: lp.modules.map((m) =>
-                  m.id === moduleId ? { ...m, isCompleted: newCompleted } : m
-                ),
-              })),
-            }
-          : null
-      );
-    }
 
     try {
       const res = await fetch("/api/user/modules/progress", {
@@ -329,7 +312,7 @@ export default function MyLearningPage() {
 
   // Open Programme syllabus modal / view
   function handleOpenProgrammeSyllabus(prog: StudentProgramme) {
-    setSelectedProgramme(prog);
+    setSelectedProgrammeId(prog.id);
     if (prog.learningPaths.length > 0) {
       setExpandedPathId(prog.learningPaths[0].id);
     }
@@ -492,6 +475,22 @@ export default function MyLearningPage() {
               </button>
             </div>
           </div>
+
+          {/* Error Banner */}
+          {error && (
+            <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs font-bold text-red-700 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+              <button
+                onClick={fetchProgrammesData}
+                className="px-3 py-1.5 rounded-xl bg-white border border-red-200 text-red-700 hover:bg-red-100 transition shrink-0"
+              >
+                Retry
+              </button>
+            </div>
+          )}
 
           {/* KPI Metrics Row */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 shrink-0">
@@ -917,7 +916,7 @@ export default function MyLearningPage() {
                   </div>
 
                   <button
-                    onClick={() => setSelectedProgramme(null)}
+                    onClick={() => setSelectedProgrammeId(null)}
                     className="p-1 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition"
                   >
                     <X className="w-5 h-5" />
@@ -1144,7 +1143,7 @@ export default function MyLearningPage() {
 
                 <div className="flex items-center justify-end pt-3 border-t border-slate-100">
                   <button
-                    onClick={() => setSelectedProgramme(null)}
+                    onClick={() => setSelectedProgrammeId(null)}
                     className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
                   >
                     Close Curriculum

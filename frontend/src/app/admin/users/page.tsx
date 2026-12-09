@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { Search, Plus, MoreHorizontal, UserCheck, ShieldAlert, ArrowRight, Trash2 } from "lucide-react";
+import { Search, Plus, ArrowRight, Trash2 } from "lucide-react";
 
 interface AdminUser {
   id: string;

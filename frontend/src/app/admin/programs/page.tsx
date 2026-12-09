@@ -12,7 +12,6 @@ import {
   Clock,
   Users,
   BookOpen,
-  GraduationCap,
   CheckCircle2,
   AlertTriangle,
   Sparkles,

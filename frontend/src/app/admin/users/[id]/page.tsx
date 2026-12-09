@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 
 interface UserDetail {
   id: string;
@@ -25,7 +25,6 @@ interface UserDetail {
 
 export default function AdminUserDetailPage() {
   const params = useParams();
-  const router = useRouter();
   const userId = params.id as string;
 
   const [user, setUser] = useState<UserDetail | null>(null);

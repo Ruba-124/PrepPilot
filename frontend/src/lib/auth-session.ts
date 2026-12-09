@@ -1,10 +1,12 @@
 import { NextRequest } from "next/server";
 import { cookies } from "next/headers";
+import crypto from "crypto";
 import { createSupabaseServerClient } from "./supabase-server";
 import { getSupabaseAdminClient } from "./admin-auth";
-import { safeParseMockUser, MockUser } from "./mock-auth";
+import { safeParseMockUser, MockUser, SHOWCASE_USERS } from "./mock-auth";
 
 export const SESSION_COOKIE_NAME = "cc_session";
+export const SESSION_SIG_COOKIE_NAME = "cc_auth_sig";
 
 export interface AuthSessionUser {
   id: string;
@@ -14,8 +16,42 @@ export interface AuthSessionUser {
   role: "user" | "admin";
 }
 
+function getSessionSecret(): string {
+  return (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SESSION_SECRET ||
+    "preppilot-local-fallback-secret"
+  );
+}
+
 /**
- * Extracts and verifies the authenticated user from HTTP request cookies or Supabase Auth.
+ * Computes an HMAC-SHA256 signature for an encoded session payload.
+ */
+export function signSessionValue(encodedValue: string): string {
+  return crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(encodedValue)
+    .digest("hex");
+}
+
+/**
+ * Verifies an HMAC-SHA256 signature in constant time.
+ */
+export function verifySessionSignature(encodedValue: string, signature?: string): boolean {
+  if (!encodedValue || !signature) return false;
+  const expected = signSessionValue(encodedValue);
+  if (expected.length !== signature.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(expected, "hex"), Buffer.from(signature, "hex"));
+  } catch {
+    return false;
+  }
+}
+
+const SHOWCASE_IDS = new Set(Object.values(SHOWCASE_USERS).map((u) => u.id));
+
+/**
+ * Extracts and verifies the authenticated user from Supabase Auth SSR or signed session cookies.
  * Queries Supabase PostgreSQL public.profiles table as single source of truth.
  */
 export async function getAuthenticatedUser(
@@ -24,39 +60,62 @@ export async function getAuthenticatedUser(
   try {
     const cookieStore = await cookies();
 
-    // 1. Try reading custom session cookie cc_session
+    // 1. Prefer verified Supabase Auth SSR session
+    let targetUserId: string | null = null;
+    let fallbackEmail = "";
+    let parsedFromCookie: MockUser | null = null;
+
+    try {
+      const supabase = await createSupabaseServerClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (user && user.id) {
+        targetUserId = user.id;
+        fallbackEmail = user.email || "";
+      }
+    } catch {
+      // Supabase SSR client read failure ignored
+    }
+
+    // 2. Check cryptographically signed cc_session cookie
     const ccCookie = req
       ? req.cookies.get(SESSION_COOKIE_NAME)?.value
       : cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    const ccSig = req
+      ? req.cookies.get(SESSION_SIG_COOKIE_NAME)?.value
+      : cookieStore.get(SESSION_SIG_COOKIE_NAME)?.value;
 
-    let parsedFromCookie: MockUser | null = safeParseMockUser(ccCookie);
-
-    // 2. Try reading fallback mock_user_session cookie if cc_session not present
-    if (!parsedFromCookie) {
-      const mockCookie = req
-        ? req.cookies.get("mock_user_session")?.value
-        : cookieStore.get("mock_user_session")?.value;
-      parsedFromCookie = safeParseMockUser(mockCookie);
+    if (ccCookie && verifySessionSignature(ccCookie, ccSig)) {
+      const parsed = safeParseMockUser(ccCookie);
+      if (parsed?.id) {
+        parsedFromCookie = parsed;
+        if (!targetUserId) {
+          targetUserId = parsed.id;
+          fallbackEmail = parsed.email || "";
+        }
+      }
     }
 
-    let targetUserId = parsedFromCookie?.id || null;
-    let fallbackEmail = parsedFromCookie?.email || "";
-
-    // 3. Try reading Supabase Auth SSR session
-    if (!targetUserId) {
-      try {
-        const supabase = await createSupabaseServerClient();
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-
-        if (user && user.id) {
-          targetUserId = user.id;
-          fallbackEmail = user.email || "";
-        }
-      } catch (err) {
-        // Supabase SSR client read failure ignored
+    // 3. Allow explicit showcase mock session ONLY for known showcase demo IDs (never real users)
+    const mockCookie = req
+      ? req.cookies.get("mock_user_session")?.value
+      : cookieStore.get("mock_user_session")?.value;
+    const mockParsed = safeParseMockUser(mockCookie);
+    if (mockParsed?.id && mockParsed.is_mock && SHOWCASE_IDS.has(mockParsed.id)) {
+      if (!parsedFromCookie) {
+        parsedFromCookie = mockParsed;
       }
+      if (!targetUserId) {
+        targetUserId = mockParsed.id;
+        fallbackEmail = mockParsed.email || "";
+      }
+    }
+
+    // Reject spoofed mockUser IDs returned via createSupabaseServerClient if neither real JWT nor signed cookie nor showcase ID
+    if (targetUserId && !parsedFromCookie && !ccSig && mockParsed && !SHOWCASE_IDS.has(targetUserId)) {
+      targetUserId = null;
     }
 
     if (!targetUserId) {
@@ -65,7 +124,7 @@ export async function getAuthenticatedUser(
 
     // 4. Fetch authoritative user profile from Supabase PostgreSQL public.profiles table
     const adminDb = getSupabaseAdminClient();
-    if (adminDb) {
+    if (adminDb && !SHOWCASE_IDS.has(targetUserId)) {
       const { data: profile } = await adminDb
         .from("profiles")
         .select("id, full_name, target_role, role, created_at")
@@ -97,7 +156,7 @@ export async function getAuthenticatedUser(
       }
     }
 
-    // 5. If profile parsed from cookie has valid ID and attributes
+    // 5. Fallback for verified cookie or showcase user when DB is unavailable
     if (parsedFromCookie && parsedFromCookie.id) {
       const resolvedName =
         parsedFromCookie.full_name ||
@@ -111,7 +170,7 @@ export async function getAuthenticatedUser(
         email: parsedFromCookie.email || "user@example.com",
         fullName: resolvedName,
         targetRole: parsedFromCookie.target_role || parsedFromCookie.user_metadata?.target_role || "",
-        role: parsedFromCookie.role === "admin" ? "admin" : "user",
+        role: parsedFromCookie.role === "admin" && !parsedFromCookie.is_mock ? "admin" : "user",
       };
     }
 
