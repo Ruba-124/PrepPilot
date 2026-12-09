@@ -149,10 +149,11 @@ export async function GET(request: NextRequest) {
       .sort((a, b) => b.count - a.count)
       .slice(0, 6);
 
-    // 5. Aggregate Score by Category
+    // 5. Aggregate Score by Category (exclude System Design from dashboard metrics)
     const categoryMap: Record<string, { totalScore: number; count: number }> = {};
     allAnswers.forEach((a) => {
       const cat = a.category || "Technical";
+      if (/system[\s-]?design/i.test(cat)) return;
       if (!categoryMap[cat]) {
         categoryMap[cat] = { totalScore: 0, count: 0 };
       }
@@ -172,7 +173,6 @@ export async function GET(request: NextRequest) {
     if (scoreByCategory.length === 0) {
       scoreByCategory.push(
         { name: "Technical", score: 0, questionCount: 0 },
-        { name: "System Design", score: 0, questionCount: 0 },
         { name: "General", score: 0, questionCount: 0 },
         { name: "Behavioral", score: 0, questionCount: 0 }
       );

@@ -18,7 +18,7 @@ export interface AnswerEvaluation {
   followUpTip?: string;
 }
 
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const DEFAULT_MODEL = process.env.GEMINI_FAST_MODEL || "gemini-3-flash-preview";
 const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001";
 
 export function getGeminiClient(): GoogleGenAI {

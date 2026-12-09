@@ -149,7 +149,7 @@ export default function UploadPage() {
             </h1>
           </div>
           <p className="text-xs font-semibold text-slate-500 max-w-sm text-right hidden sm:block">
-            Gemini 2.5 Flash will ground questions in your experience.
+            Gemini 3.5 Flash will ground questions in your experience.
           </p>
         </div>
 

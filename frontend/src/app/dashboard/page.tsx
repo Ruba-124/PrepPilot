@@ -4,13 +4,10 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseClient } from "@/lib/supabase";
+import StudentSidebar from "@/components/StudentSidebar";
 import {
-  LayoutDashboard,
   GraduationCap,
-  FileCheck,
   Award,
-  User,
-  LogOut,
   Search,
   ArrowRight,
   Sparkles,
@@ -227,7 +224,9 @@ export default function UserDashboardPage() {
 
   const areasToImprove = data?.areasToImprove || [];
   const topStrengths = data?.topStrengths || [];
-  const scoreByCategory = data?.scoreByCategory || [];
+  const scoreByCategory = (data?.scoreByCategory || []).filter(
+    (cat) => !/system[\s-]?design/i.test(cat.name)
+  );
   const interviewHistory = data?.interviewHistory || [];
   const inProgressSession = data?.inProgressSession;
 
@@ -247,67 +246,11 @@ export default function UserDashboardPage() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] font-sans text-slate-900 flex flex-col md:flex-row">
       {/* Left Sidebar */}
-      <aside className="w-full md:w-56 bg-white border-r border-slate-200/90 flex flex-col justify-between shrink-0 md:h-screen md:sticky md:top-0 z-20 shadow-xs">
-        <div>
-          {/* Logo Header */}
-          <div className="h-14 px-5 border-b border-slate-100 flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-md shadow-blue-500/25">
-              <Sparkles className="w-4 h-4 text-white" />
-            </div>
-            <span className="font-extrabold text-lg tracking-tight text-slate-900">PrepPilot</span>
-          </div>
-
-          {/* Navigation Links */}
-          <nav className="p-3 space-y-1">
-            <Link
-              href="/dashboard"
-              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold bg-blue-50 text-blue-700 shadow-xs border border-blue-100"
-            >
-              <LayoutDashboard className="w-4 h-4 text-blue-600" />
-              <span>Overview</span>
-            </Link>
-            <Link
-              href="/my-learning"
-              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition"
-            >
-              <GraduationCap className="w-4 h-4 text-slate-400" />
-              <span>My Learning</span>
-            </Link>
-            <Link
-              href="/upload"
-              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition"
-            >
-              <FileCheck className="w-4 h-4 text-slate-400" />
-              <span>Mock Interview</span>
-            </Link>
-            <Link
-              href="/admin/login"
-              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition"
-            >
-              <User className="w-4 h-4 text-slate-400" />
-              <span>Admin Console</span>
-            </Link>
-          </nav>
-        </div>
-
-        {/* Account Footer */}
-        <div className="p-3 border-t border-slate-100 space-y-0.5">
-          <p className="px-3 py-1 text-[9px] font-black tracking-widest uppercase text-slate-400">
-            ACCOUNT
-          </p>
-          <div className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/60 mb-2">
-            <p className="text-xs font-extrabold text-slate-900 truncate">{fullName}</p>
-            <p className="text-[10px] font-semibold text-blue-600 truncate">{data?.user?.targetRole || "Learner"}</p>
-          </div>
-          <button
-            onClick={handleSignOut}
-            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-red-50 hover:text-red-600 transition"
-          >
-            <LogOut className="w-4 h-4 text-slate-400" />
-            <span>Logout</span>
-          </button>
-        </div>
-      </aside>
+      <StudentSidebar
+        fullName={fullName}
+        targetRole={data?.user?.targetRole}
+        onSignOut={handleSignOut}
+      />
 
       {/* Main Container */}
       <div className="flex-1 flex flex-col min-w-0 min-h-screen bg-[#F8FAFC]">
@@ -418,6 +361,252 @@ export default function UserDashboardPage() {
             </div>
           )}
 
+          {/* AI INTERVIEW KPI METRICS (Top Section) */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 shrink-0">
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-col justify-between">
+              <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider">
+                INTERVIEWS GIVEN
+              </p>
+              <div className="mt-2">
+                <p className="text-3xl font-black text-slate-900 tracking-tight">{stats.interviewsGiven}</p>
+                <p className="text-[11px] font-bold text-slate-400 mt-1">
+                  {stats.interviewsGiven} completed in database
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-col justify-between">
+              <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider">
+                AVG SCORE
+              </p>
+              <div className="mt-2">
+                <p className="text-3xl font-black text-blue-600 tracking-tight">{stats.avgScore}%</p>
+                <p className="text-[11px] font-bold text-slate-400 mt-1">
+                  Across completed interviews
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-col justify-between">
+              <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider">
+                PEAK SCORE
+              </p>
+              <div className="mt-2">
+                <p className="text-3xl font-black text-emerald-600 tracking-tight">{stats.peakScore}%</p>
+                <p className="text-[11px] font-bold text-slate-400 mt-1">
+                  Personal best
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-col justify-between">
+              <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider">
+                QUESTIONS DONE
+              </p>
+              <div className="mt-2">
+                <p className="text-3xl font-black text-indigo-600 tracking-tight">{stats.questionsDone}</p>
+                <p className="text-[11px] font-bold text-slate-400 mt-1">
+                  {stats.questionsHighScored} scored ≥ 75
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* AI INTERVIEW DIAGNOSTICS: Areas to Improve & Top Strengths */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Areas to Improve */}
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+                <h2 className="text-xs font-black uppercase tracking-wider text-rose-600">
+                  AREAS TO IMPROVE
+                </h2>
+              </div>
+
+              <div className="space-y-2.5 flex-1">
+                {areasToImprove.length === 0 ? (
+                  <div className="py-6 text-center text-xs font-semibold text-slate-400">
+                    No critical weaknesses flagged yet. Complete AI mock interviews to generate diagnostic feedback.
+                  </div>
+                ) : (
+                  areasToImprove.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="bg-rose-50/50 rounded-xl p-3 border border-rose-100/80 flex items-center justify-between text-xs"
+                    >
+                      <p className="font-semibold text-slate-800 leading-snug pr-2 truncate">
+                        {item.text}
+                      </p>
+                      <span className="text-[10px] font-black text-rose-700 bg-rose-100 px-2 py-0.5 rounded-md shrink-0">
+                        x{item.count}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Top Strengths */}
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                <h2 className="text-xs font-black uppercase tracking-wider text-emerald-600">
+                  TOP STRENGTHS
+                </h2>
+              </div>
+
+              <div className="space-y-2.5 flex-1">
+                {topStrengths.length === 0 ? (
+                  <div className="py-6 text-center text-xs font-semibold text-slate-400">
+                    Key strengths will be highlighted automatically as you practice AI mock interviews.
+                  </div>
+                ) : (
+                  topStrengths.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="bg-emerald-50/50 rounded-xl p-3 border border-emerald-100/80 flex items-center justify-between text-xs"
+                    >
+                      <p className="font-semibold text-slate-800 leading-snug pr-2 truncate">
+                        {item.text}
+                      </p>
+                      <span className="text-[10px] font-black text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md shrink-0">
+                        x{item.count}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* AI INTERVIEW: Score by Category (System Design removed) */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
+            <h2 className="text-xs font-black uppercase tracking-wider text-slate-400 mb-4">
+              SCORE BY CATEGORY
+            </h2>
+
+            <div className="space-y-4">
+              {scoreByCategory.length === 0 ? (
+                <p className="text-xs font-semibold text-slate-400 py-4 text-center">
+                  No category scores recorded yet. Complete an AI mock interview to view scores.
+                </p>
+              ) : (
+                scoreByCategory.map((cat, idx) => {
+                  const barColor =
+                    cat.score >= 70
+                      ? "bg-emerald-500"
+                      : cat.score >= 45
+                      ? "bg-amber-500"
+                      : "bg-rose-500";
+
+                  const textColor =
+                    cat.score >= 70
+                      ? "text-emerald-600"
+                      : cat.score >= 45
+                      ? "text-amber-600"
+                      : "text-rose-600";
+
+                  return (
+                    <div key={idx} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span className="text-slate-800">{cat.name}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className={`font-black ${textColor}`}>{cat.score}%</span>
+                          <span className="text-[10px] font-semibold text-slate-400">({cat.questionCount}q)</span>
+                        </div>
+                      </div>
+                      <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                        <div
+                          style={{ width: `${Math.max(cat.score, 5)}%` }}
+                          className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+                        />
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* AI INTERVIEW: Interview History */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-sm font-black text-slate-900">
+                Interview History ({interviewHistory.length})
+              </h2>
+              <span className="text-[10px] font-semibold text-slate-400">
+                Persisted in Supabase PostgreSQL
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {interviewHistory.length === 0 ? (
+                <div className="py-8 text-center text-xs font-semibold text-slate-400">
+                  <CheckCircle2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                  No completed interviews recorded yet. Click <strong>+ Start Mock Interview</strong> above to begin!
+                </div>
+              ) : (
+                interviewHistory.map((item) => {
+                  const scoreVal = item.overallScore;
+                  const badgeBorder =
+                    scoreVal != null && scoreVal >= 75
+                      ? "border-emerald-500 text-emerald-700 bg-emerald-50"
+                      : scoreVal != null && scoreVal >= 50
+                      ? "border-amber-500 text-amber-700 bg-amber-50"
+                      : "border-rose-500 text-rose-700 bg-rose-50";
+
+                  return (
+                    <Link
+                      key={item.id}
+                      href={`/interview/${item.id}`}
+                      className="group bg-slate-50/70 hover:bg-slate-100/90 rounded-2xl p-4 border border-slate-200/80 transition flex items-center justify-between"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-600 transition">
+                            {item.role}
+                          </h3>
+                          {item.domain && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-100">
+                              {item.domain}
+                            </span>
+                          )}
+                          <span
+                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                              item.status === "completed"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {item.status}
+                          </span>
+                        </div>
+                        <p className="text-[11px] font-semibold text-slate-400">
+                          {new Date(item.createdAt).toLocaleDateString("en-US", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}{" "}
+                          · {item.questionsAnswered} answered · {item.highScoreQuestions} ≥ 75
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`w-11 h-11 rounded-full border-2 ${badgeBorder} font-black text-xs flex items-center justify-center shadow-xs shrink-0`}
+                        >
+                          {scoreVal != null ? `${scoreVal}` : "—"}
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-blue-600 group-hover:translate-x-1 transition-transform" />
+                      </div>
+                    </Link>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* LOWER SECTION: LEARNING PATHS & PROGRAMMES */}
           {/* CONTINUE LEARNING BANNER (Section 6: Continue Learning) */}
           {continueLearning && (
             <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 rounded-2xl p-5 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
@@ -658,245 +847,6 @@ export default function UserDashboardPage() {
                   )}
                 </div>
               </div>
-            </div>
-          </div>
-
-          {/* AI INTERVIEW KPI METRICS (Preserved) */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 shrink-0">
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-col justify-between">
-              <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider">
-                INTERVIEWS GIVEN
-              </p>
-              <div className="mt-2">
-                <p className="text-3xl font-black text-slate-900 tracking-tight">{stats.interviewsGiven}</p>
-                <p className="text-[11px] font-bold text-slate-400 mt-1">
-                  {stats.interviewsGiven} completed in database
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-col justify-between">
-              <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider">
-                AVG SCORE
-              </p>
-              <div className="mt-2">
-                <p className="text-3xl font-black text-blue-600 tracking-tight">{stats.avgScore}%</p>
-                <p className="text-[11px] font-bold text-slate-400 mt-1">
-                  Across completed interviews
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-col justify-between">
-              <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider">
-                PEAK SCORE
-              </p>
-              <div className="mt-2">
-                <p className="text-3xl font-black text-emerald-600 tracking-tight">{stats.peakScore}%</p>
-                <p className="text-[11px] font-bold text-slate-400 mt-1">
-                  Personal best
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-col justify-between">
-              <p className="text-[11px] font-black text-slate-400 uppercase tracking-wider">
-                QUESTIONS DONE
-              </p>
-              <div className="mt-2">
-                <p className="text-3xl font-black text-indigo-600 tracking-tight">{stats.questionsDone}</p>
-                <p className="text-[11px] font-bold text-slate-400 mt-1">
-                  {stats.questionsHighScored} scored ≥ 75
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* AI INTERVIEW DIAGNOSTICS: Areas to Improve & Top Strengths (Preserved) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Areas to Improve */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between">
-              <div className="flex items-center gap-2 mb-3">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                <h2 className="text-xs font-black uppercase tracking-wider text-rose-600">
-                  AREAS TO IMPROVE
-                </h2>
-              </div>
-
-              <div className="space-y-2.5 flex-1">
-                {areasToImprove.length === 0 ? (
-                  <div className="py-6 text-center text-xs font-semibold text-slate-400">
-                    No critical weaknesses flagged yet. Complete AI mock interviews to generate diagnostic feedback.
-                  </div>
-                ) : (
-                  areasToImprove.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="bg-rose-50/50 rounded-xl p-3 border border-rose-100/80 flex items-center justify-between text-xs"
-                    >
-                      <p className="font-semibold text-slate-800 leading-snug pr-2 truncate">
-                        {item.text}
-                      </p>
-                      <span className="text-[10px] font-black text-rose-700 bg-rose-100 px-2 py-0.5 rounded-md shrink-0">
-                        x{item.count}
-                      </span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* Top Strengths */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between">
-              <div className="flex items-center gap-2 mb-3">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                <h2 className="text-xs font-black uppercase tracking-wider text-emerald-600">
-                  TOP STRENGTHS
-                </h2>
-              </div>
-
-              <div className="space-y-2.5 flex-1">
-                {topStrengths.length === 0 ? (
-                  <div className="py-6 text-center text-xs font-semibold text-slate-400">
-                    Key strengths will be highlighted automatically as you practice AI mock interviews.
-                  </div>
-                ) : (
-                  topStrengths.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="bg-emerald-50/50 rounded-xl p-3 border border-emerald-100/80 flex items-center justify-between text-xs"
-                    >
-                      <p className="font-semibold text-slate-800 leading-snug pr-2 truncate">
-                        {item.text}
-                      </p>
-                      <span className="text-[10px] font-black text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md shrink-0">
-                        x{item.count}
-                      </span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* AI INTERVIEW: Score by Category (Preserved) */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
-            <h2 className="text-xs font-black uppercase tracking-wider text-slate-400 mb-4">
-              SCORE BY CATEGORY
-            </h2>
-
-            <div className="space-y-4">
-              {scoreByCategory.map((cat, idx) => {
-                const barColor =
-                  cat.score >= 70
-                    ? "bg-emerald-500"
-                    : cat.score >= 45
-                    ? "bg-amber-500"
-                    : "bg-rose-500";
-
-                const textColor =
-                  cat.score >= 70
-                    ? "text-emerald-600"
-                    : cat.score >= 45
-                    ? "text-amber-600"
-                    : "text-rose-600";
-
-                return (
-                  <div key={idx} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-bold">
-                      <span className="text-slate-800">{cat.name}</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className={`font-black ${textColor}`}>{cat.score}%</span>
-                        <span className="text-[10px] font-semibold text-slate-400">({cat.questionCount}q)</span>
-                      </div>
-                    </div>
-                    <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                      <div
-                        style={{ width: `${Math.max(cat.score, 5)}%` }}
-                        className={`h-full rounded-full transition-all duration-500 ${barColor}`}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* AI INTERVIEW: Interview History (Preserved) */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-black text-slate-900">
-                Interview History ({interviewHistory.length})
-              </h2>
-              <span className="text-[10px] font-semibold text-slate-400">
-                Persisted in Supabase PostgreSQL
-              </span>
-            </div>
-
-            <div className="space-y-3">
-              {interviewHistory.length === 0 ? (
-                <div className="py-8 text-center text-xs font-semibold text-slate-400">
-                  <CheckCircle2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                  No completed interviews recorded yet. Click <strong>+ Start Mock Interview</strong> above to begin!
-                </div>
-              ) : (
-                interviewHistory.map((item) => {
-                  const scoreVal = item.overallScore;
-                  const badgeBorder =
-                    scoreVal != null && scoreVal >= 75
-                      ? "border-emerald-500 text-emerald-700 bg-emerald-50"
-                      : scoreVal != null && scoreVal >= 50
-                      ? "border-amber-500 text-amber-700 bg-amber-50"
-                      : "border-rose-500 text-rose-700 bg-rose-50";
-
-                  return (
-                    <Link
-                      key={item.id}
-                      href={`/interview/${item.id}`}
-                      className="group bg-slate-50/70 hover:bg-slate-100/90 rounded-2xl p-4 border border-slate-200/80 transition flex items-center justify-between"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-600 transition">
-                            {item.role}
-                          </h3>
-                          {item.domain && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-100">
-                              {item.domain}
-                            </span>
-                          )}
-                          <span
-                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider ${
-                              item.status === "completed"
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-amber-100 text-amber-800"
-                            }`}
-                          >
-                            {item.status}
-                          </span>
-                        </div>
-                        <p className="text-[11px] font-semibold text-slate-400">
-                          {new Date(item.createdAt).toLocaleDateString("en-US", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          })}{" "}
-                          · {item.questionsAnswered} answered · {item.highScoreQuestions} ≥ 75
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`w-11 h-11 rounded-full border-2 ${badgeBorder} font-black text-xs flex items-center justify-center shadow-xs shrink-0`}
-                        >
-                          {scoreVal != null ? `${scoreVal}` : "—"}
-                        </div>
-                        <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-blue-600 group-hover:translate-x-1 transition-transform" />
-                      </div>
-                    </Link>
-                  );
-                })
-              )}
             </div>
           </div>
         </main>

@@ -4,16 +4,13 @@ import { useEffect, useState, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseClient } from "@/lib/supabase";
+import StudentSidebar from "@/components/StudentSidebar";
 import {
-  LayoutDashboard,
-  GraduationCap,
-  FileCheck,
-  User,
-  LogOut,
   Search,
   Sparkles,
   ArrowRight,
   BookOpen,
+  GraduationCap,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -321,67 +318,11 @@ export default function MyLearningPage() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] font-sans text-slate-900 flex flex-col md:flex-row">
       {/* Left Sidebar */}
-      <aside className="w-full md:w-56 bg-white border-r border-slate-200/90 flex flex-col justify-between shrink-0 md:h-screen md:sticky md:top-0 z-20 shadow-xs">
-        <div>
-          {/* Logo Header */}
-          <div className="h-14 px-5 border-b border-slate-100 flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-md shadow-blue-500/25">
-              <Sparkles className="w-4 h-4 text-white" />
-            </div>
-            <span className="font-extrabold text-lg tracking-tight text-slate-900">PrepPilot</span>
-          </div>
-
-          {/* Navigation Links */}
-          <nav className="p-3 space-y-1">
-            <Link
-              href="/dashboard"
-              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition"
-            >
-              <LayoutDashboard className="w-4 h-4 text-slate-400" />
-              <span>Overview</span>
-            </Link>
-            <Link
-              href="/my-learning"
-              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold bg-blue-50 text-blue-700 shadow-xs border border-blue-100"
-            >
-              <GraduationCap className="w-4 h-4 text-blue-600" />
-              <span>My Learning</span>
-            </Link>
-            <Link
-              href="/upload"
-              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition"
-            >
-              <FileCheck className="w-4 h-4 text-slate-400" />
-              <span>Mock Interview</span>
-            </Link>
-            <Link
-              href="/admin/login"
-              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition"
-            >
-              <User className="w-4 h-4 text-slate-400" />
-              <span>Admin Console</span>
-            </Link>
-          </nav>
-        </div>
-
-        {/* Account Footer */}
-        <div className="p-3 border-t border-slate-100 space-y-0.5">
-          <p className="px-3 py-1 text-[9px] font-black tracking-widest uppercase text-slate-400">
-            ACCOUNT
-          </p>
-          <div className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/60 mb-2">
-            <p className="text-xs font-extrabold text-slate-900 truncate">{fullName}</p>
-            <p className="text-[10px] font-semibold text-blue-600 truncate">{profile?.targetRole || "Candidate"}</p>
-          </div>
-          <button
-            onClick={handleSignOut}
-            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-red-50 hover:text-red-600 transition"
-          >
-            <LogOut className="w-4 h-4 text-slate-400" />
-            <span>Logout</span>
-          </button>
-        </div>
-      </aside>
+      <StudentSidebar
+        fullName={fullName}
+        targetRole={profile?.targetRole || "Candidate"}
+        onSignOut={handleSignOut}
+      />
 
       {/* Main Container */}
       <div className="flex-1 flex flex-col min-w-0 min-h-screen bg-[#F8FAFC]">

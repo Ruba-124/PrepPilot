@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-// @ts-expect-error pdf-parse has no bundled types
-import pdfParse from "pdf-parse/lib/pdf-parse.js";
 import { indexResumeChunks } from "@/lib/pinecone";
 import { storage } from "@/lib/storage";
 import { getAuthenticatedUser } from "@/lib/auth-session";
+import { extractResumeTextFromFile, ResumeParseError } from "@/lib/resume-parser";
 
 export async function POST(req: NextRequest) {
   try {
@@ -19,37 +18,28 @@ export async function POST(req: NextRequest) {
     const file = formData.get("file") as File | null;
     const userId = authenticated.id;
 
-    if (!file) {
-      return NextResponse.json({ error: "PDF resume file is required" }, { status: 400 });
-    }
-
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-
     let resumeText = "";
+    let fileName = "resume.pdf";
     try {
-      const parsed = await pdfParse(buffer);
-      resumeText = parsed.text.trim();
-    } catch (parseErr) {
-      console.error("PDF parse error:", parseErr);
-      return NextResponse.json(
-        { error: "Failed to read text from PDF. Ensure it is a valid text-based PDF." },
-        { status: 400 }
-      );
-    }
-
-    if (!resumeText || resumeText.length < 50) {
-      return NextResponse.json(
-        { error: "Extracted resume text is too short or empty. Please ensure the PDF has selectable text." },
-        { status: 400 }
-      );
+      const parsed = await extractResumeTextFromFile(file, {
+        maxSizeBytes: 10 * 1024 * 1024,
+        minChars: 50,
+        allowedTypes: ["pdf"],
+      });
+      resumeText = parsed.text;
+      fileName = parsed.fileName;
+    } catch (err) {
+      if (err instanceof ResumeParseError) {
+        return NextResponse.json({ error: err.message }, { status: err.statusCode });
+      }
+      throw err;
     }
 
     // Chunk and index into Pinecone with Gemini embeddings
     const indexResult = await indexResumeChunks({
       userId,
       resumeText,
-      fileName: file.name,
+      fileName,
     });
 
     await storage.saveResumeText(userId, resumeText, {

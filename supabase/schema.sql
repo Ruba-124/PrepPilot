@@ -182,6 +182,28 @@ create table if not exists public.resume_analysis (
 
 create index if not exists resume_analysis_user_id_idx on public.resume_analysis (user_id);
 
+-- Role-Based ATS Resume Analyzer History (per-student multi-run history)
+create table if not exists public.resume_analyses (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  file_name text not null,
+  resume_text text not null,
+  target_role text not null,
+  job_description text,
+  ats_score integer not null check (ats_score >= 0 and ats_score <= 100),
+  score_breakdown jsonb not null default '{}'::jsonb,
+  strengths jsonb not null default '[]'::jsonb,
+  weaknesses jsonb not null default '[]'::jsonb,
+  missing_keywords jsonb not null default '{"found_keywords":[],"missing_keywords":[]}'::jsonb,
+  formatting_feedback jsonb not null default '[]'::jsonb,
+  improvement_suggestions jsonb not null default '[]'::jsonb,
+  priority_action_plan jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists resume_analyses_user_created_idx
+  on public.resume_analyses (user_id, created_at desc);
+
 create table if not exists public.interview_reports (
   id uuid primary key default gen_random_uuid(),
   session_id uuid not null references public.sessions (id) on delete cascade,
@@ -238,6 +260,7 @@ alter table public.sessions enable row level security;
 alter table public.questions enable row level security;
 alter table public.answers enable row level security;
 alter table public.resume_analysis enable row level security;
+alter table public.resume_analyses enable row level security;
 alter table public.interview_reports enable row level security;
 alter table public.admin_audit_logs enable row level security;
 alter table public.admin_notifications enable row level security;
@@ -368,6 +391,16 @@ create policy "resume_analysis: owner read/write" on public.resume_analysis
   for all using (user_id = auth.uid() or exists (
     select 1 from public.profiles where id = auth.uid() and role = 'admin'
   ));
+
+-- Role-Based ATS Resume Analyses: strict owner-only SELECT, INSERT, DELETE
+create policy "resume_analyses: owner select" on public.resume_analyses
+  for select to authenticated using (auth.uid() = user_id);
+
+create policy "resume_analyses: owner insert" on public.resume_analyses
+  for insert to authenticated with check (auth.uid() = user_id);
+
+create policy "resume_analyses: owner delete" on public.resume_analyses
+  for delete to authenticated using (auth.uid() = user_id);
 
 create policy "interview_reports: owner read/write" on public.interview_reports
   for all using (user_id = auth.uid() or exists (

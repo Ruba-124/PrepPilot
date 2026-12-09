@@ -43,6 +43,32 @@ function cosineSimilarity(a: number[], b: number[]): number {
   return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
+function buildDeterministicVector(text: string, dimension = 1024): number[] {
+  const dim = Math.max(64, dimension);
+  const vec = new Array<number>(dim).fill(0);
+  const tokens = text
+    .toLowerCase()
+    .replace(/[^a-z0-9+.#/\s-]/g, " ")
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+
+  for (const token of tokens) {
+    let hash = 2166136261;
+    for (let i = 0; i < token.length; i++) {
+      hash ^= token.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    const idx = Math.abs(hash) % dim;
+    vec[idx] += 1;
+  }
+
+  let mag = 0;
+  for (let i = 0; i < dim; i++) mag += vec[i] * vec[i];
+  const norm = Math.sqrt(mag) || 1;
+  for (let i = 0; i < dim; i++) vec[i] = vec[i] / norm;
+  return vec;
+}
+
 let pineconeClient: Pinecone | null = null;
 let cachedDimension: number | null = null;
 
@@ -266,11 +292,28 @@ export async function indexResumeChunks(params: {
   await ensurePineconeIndex();
   const dimension = await getEffectiveDimension();
 
-  // Generate embeddings for all chunks via Gemini
+  // Generate embeddings for all chunks via Gemini (fallback to deterministic local vectors if credits/quota fail)
   const textsToEmbed = rawChunks.map((c) => c.text);
-  const embeddings = await generateBatchEmbeddings(textsToEmbed, dimension);
+  let embeddings: number[][] = [];
+  let usedGeminiEmbeddings = false;
 
-  const index = getPineconeIndex();
+  try {
+    embeddings = await generateBatchEmbeddings(textsToEmbed, dimension);
+    usedGeminiEmbeddings =
+      embeddings.length === textsToEmbed.length &&
+      embeddings.every((v) => Array.isArray(v) && v.length > 0);
+  } catch (err) {
+    console.warn(
+      "[Pinecone] Gemini embeddings unavailable, falling back to deterministic local vectors:",
+      err instanceof Error ? err.message : err
+    );
+  }
+
+  if (!usedGeminiEmbeddings) {
+    embeddings = textsToEmbed.map((t) => buildDeterministicVector(t, dimension));
+  }
+
+  const index = usedGeminiEmbeddings ? getPineconeIndex() : null;
   let usedStorage: "pinecone" | "local" = "local";
 
   if (index) {
@@ -346,11 +389,24 @@ export async function queryResumeContext(params: {
 }): Promise<RetrievedChunk[]> {
   const { userId, query, topK = 5 } = params;
 
-  // Resolve target index dimension and generate query embedding via Gemini
-  const dimension = await getEffectiveDimension();
-  const queryEmbedding = await generateEmbedding(query, dimension);
+  // Resolve target index dimension and generate query embedding via Gemini (or deterministic local vector)
+  let dimension = 1024;
+  let queryEmbedding: number[] = [];
+  let usedGeminiEmbedding = false;
 
-  const index = getPineconeIndex();
+  try {
+    dimension = await getEffectiveDimension();
+    queryEmbedding = await generateEmbedding(query, dimension);
+    usedGeminiEmbedding = Array.isArray(queryEmbedding) && queryEmbedding.length > 0;
+  } catch (err) {
+    console.warn(
+      "[Pinecone] Gemini query embedding unavailable, using local vector similarity fallback:",
+      err instanceof Error ? err.message : err
+    );
+    queryEmbedding = buildDeterministicVector(query, dimension);
+  }
+
+  const index = usedGeminiEmbedding ? getPineconeIndex() : null;
   if (index) {
     try {
       const namespace = `user-${userId}`;

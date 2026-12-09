@@ -634,7 +634,7 @@ export default function InterviewPage({ params }: { params: { sessionId: string 
                 disabled={submitting || !answerText.trim()}
                 className="rounded border border-amber-500 bg-amber-500 px-6 py-2.5 font-sans text-sm font-semibold text-ink-950 transition hover:bg-amber-400 hover:border-amber-400 disabled:opacity-50 shadow-md shadow-amber-500/10"
               >
-                {submitting ? "Gemini is Evaluating..." : "Submit Answer"}
+                {submitting ? "Scoring Answer in Real Time..." : "Submit Answer"}
               </button>
             </div>
           </div>
