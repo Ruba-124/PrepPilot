@@ -8,8 +8,6 @@ interface AnalyticsData {
   completedSessions: number;
   avgScore: number;
   passRate: number;
-  totalEnrollments?: number;
-  completedModules?: number;
   totalResumeAnalyses?: number;
   avgAtsScore?: number;
   roleDistribution: {
@@ -64,7 +62,7 @@ export default function AdminAnalyticsPage() {
             Platform Analytics
           </h1>
           <p className="font-sans text-sm text-slate-500 mt-1">
-            Data insights, role distribution, learning engagement, and performance trends.
+            Data insights, role distribution, resume checks, and interview performance trends.
           </p>
         </div>
 
@@ -152,28 +150,8 @@ export default function AdminAnalyticsPage() {
             </div>
           </div>
 
-          {/* Learning & Resume Activity Row */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-            <div className="rounded-2xl border border-blue-200/80 bg-white p-5 shadow-xs">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Programme Enrolments
-              </span>
-              <p className="font-serif text-2xl font-semibold text-blue-700 mt-1.5">
-                {data.totalEnrollments ?? 0}
-              </p>
-              <span className="block text-[11px] text-slate-500 mt-1">In selected range</span>
-            </div>
-
-            <div className="rounded-2xl border border-emerald-200/80 bg-white p-5 shadow-xs">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Learning Modules Completed
-              </span>
-              <p className="font-serif text-2xl font-semibold text-emerald-700 mt-1.5">
-                {data.completedModules ?? 0}
-              </p>
-              <span className="block text-[11px] text-slate-500 mt-1">In selected range</span>
-            </div>
-
+          {/* Resume Activity Row */}
+          <div className="grid grid-cols-1 gap-5">
             <div className="rounded-2xl border border-amber-200/80 bg-white p-5 shadow-xs">
               <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 Resume ATS Checks

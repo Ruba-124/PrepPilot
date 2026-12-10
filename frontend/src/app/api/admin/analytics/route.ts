@@ -27,18 +27,13 @@ export async function GET(request: NextRequest) {
     const adminDb = getSupabaseAdminClient();
     const supabase = adminDb || (await createSupabaseServerClient());
 
-    const [profilesRes, sessionsRes, enrollmentsRes, moduleProgressRes, resumeAnalysesRes] =
+    const [profilesRes, sessionsRes, resumeAnalysesRes] =
       await Promise.all([
         supabase.from("profiles").select("id, role, created_at").gte("created_at", startDate),
         supabase
           .from("sessions")
           .select("id, status, overall_score, created_at")
           .gte("created_at", startDate),
-        supabase.from("program_enrollments").select("id, created_at").gte("created_at", startDate),
-        supabase
-          .from("module_progress")
-          .select("id, status, completed_at, updated_at, created_at")
-          .gte("updated_at", startDate),
         supabase
           .from("resume_analyses")
           .select("id, ats_score, created_at")
@@ -47,8 +42,6 @@ export async function GET(request: NextRequest) {
 
     const profiles = profilesRes.data || [];
     const sessions = sessionsRes.data || [];
-    const enrollments = enrollmentsRes.data || [];
-    const moduleProgress = moduleProgressRes.data || [];
     const resumeAnalyses = resumeAnalysesRes.data || [];
 
     const totalRegs = profiles.length;
@@ -98,7 +91,6 @@ export async function GET(request: NextRequest) {
       needsImprovement: validScores.filter((sc) => sc < 60).length,
     };
 
-    const completedModulesCount = moduleProgress.filter((mp) => mp.status === "completed").length;
     const avgAtsScore =
       resumeAnalyses.length > 0
         ? Math.round(
@@ -117,8 +109,6 @@ export async function GET(request: NextRequest) {
           completedSessions: completedSessions.length,
           avgScore,
           passRate,
-          totalEnrollments: enrollments.length,
-          completedModules: completedModulesCount,
           totalResumeAnalyses: resumeAnalyses.length,
           avgAtsScore,
           roleDistribution: {

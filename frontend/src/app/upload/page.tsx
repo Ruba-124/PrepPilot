@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { checkApiHealth, createSession, uploadResume, type ResumeUploadResult } from "@/lib/api";
@@ -31,6 +31,7 @@ export default function UploadPage() {
   const [resumeResult, setResumeResult] = useState<ResumeUploadResult | null>(null);
 
   const [startingSession, setStartingSession] = useState(false);
+  const submitLockRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -39,8 +40,8 @@ export default function UploadPage() {
       .then((json) => {
         if (json.success && json.user) {
           setUserId(json.user.id);
-          if (json.user.targetRole && !role) {
-            setRole(json.user.targetRole);
+          if (json.user.targetRole) {
+            setRole((prev) => prev || json.user.targetRole);
           }
         }
       })
@@ -48,7 +49,7 @@ export default function UploadPage() {
 
     checkApiHealth()
       .catch((err) => console.warn("API health check:", err));
-  }, [role]);
+  }, []);
 
   async function handleFileSelect(selectedFile: File | null) {
     if (!selectedFile) return;
@@ -80,10 +81,12 @@ export default function UploadPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitLockRef.current || startingSession) return;
     if (!role.trim()) {
       setError("Please enter or select a target role.");
       return;
     }
+    submitLockRef.current = true;
     setError(null);
     setStartingSession(true);
 
@@ -101,13 +104,13 @@ export default function UploadPage() {
       router.push(`/interview/${session.id}`);
     } catch (err) {
       console.error(err);
+      submitLockRef.current = false;
+      setStartingSession(false);
       setError(
         err instanceof Error
           ? err.message
           : "Could not generate interview questions. Verify backend is running and GEMINI_API_KEY is set in backend/.env"
       );
-    } finally {
-      setStartingSession(false);
     }
   }
 

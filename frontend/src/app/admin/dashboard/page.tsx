@@ -4,25 +4,18 @@ import { useEffect, useState, useCallback } from "react";
 import {
   Users,
   UserCheck,
-  BookOpen,
   TrendingUp,
   Activity,
   CheckCircle2,
   RefreshCw,
   AlertTriangle,
-  GraduationCap,
   FileSearch,
   Sparkles,
-  CheckSquare,
 } from "lucide-react";
 
 interface AdminStats {
   totalUsers: number;
   activeUsers: number;
-  totalPrograms: number;
-  activePrograms: number;
-  totalEnrollments: number;
-  completedModules: number;
   totalAssessments: number;
   completedAssessments: number;
   totalResumeAnalyses: number;
@@ -38,17 +31,13 @@ interface AdminStats {
     id: string;
     text: string;
     timeAgo: string;
-    type?: "session" | "enrollment" | "module" | "resume" | "user" | "admin";
+    type?: "session" | "resume" | "user" | "admin";
   }>;
 }
 
 const INITIAL_STATS: AdminStats = {
   totalUsers: 0,
   activeUsers: 0,
-  totalPrograms: 0,
-  activePrograms: 0,
-  totalEnrollments: 0,
-  completedModules: 0,
   totalAssessments: 0,
   completedAssessments: 0,
   totalResumeAnalyses: 0,
@@ -92,10 +81,6 @@ export default function AdminDashboardPage() {
       setStats({
         totalUsers: data.stats.totalUsers || 0,
         activeUsers: data.stats.activeUsers || 0,
-        totalPrograms: data.stats.totalPrograms || 0,
-        activePrograms: data.stats.activePrograms || 0,
-        totalEnrollments: data.stats.totalEnrollments || 0,
-        completedModules: data.stats.completedModules || 0,
         totalAssessments: data.stats.totalAssessments || 0,
         completedAssessments: data.stats.completedAssessments || 0,
         totalResumeAnalyses: data.stats.totalResumeAnalyses || 0,
@@ -141,7 +126,7 @@ export default function AdminDashboardPage() {
         <div>
           <h1 className="text-xl font-black text-[#1E2544]">Overview</h1>
           <p className="text-xs font-semibold text-[#64748B] mt-0.5">
-            Real-time platform statistics synced from student activity, programmes, interviews, and resume checks.
+            Real-time platform statistics synced from student activity, interviews, and resume checks.
           </p>
         </div>
 
@@ -179,8 +164,8 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* Row 1: 4 Primary KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
+      {/* Row 1: Primary KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 shrink-0">
         <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 shadow-xs flex items-center justify-between">
           <div>
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
@@ -212,20 +197,6 @@ export default function AdminDashboardPage() {
         <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 shadow-xs flex items-center justify-between">
           <div>
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
-              Total Programs
-            </span>
-            <p className="text-2xl font-black text-[#1E2544] mt-0.5">
-              {loading ? "…" : stats.totalPrograms}
-            </p>
-          </div>
-          <div className="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center">
-            <BookOpen className="w-4 h-4" />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 shadow-xs flex items-center justify-between">
-          <div>
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
               Completion Rate
             </span>
             <p className="text-2xl font-black text-[#1E2544] mt-0.5">
@@ -239,41 +210,7 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Row 1B: Live Student Dashboard Activity Counters */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
-        <div className="bg-white rounded-2xl border border-blue-200/70 p-3.5 shadow-xs flex items-center justify-between">
-          <div>
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-              Programme Enrolments
-            </span>
-            <p className="text-xl font-black text-blue-700 mt-0.5">
-              {loading ? "…" : stats.totalEnrollments.toLocaleString()}
-            </p>
-            <p className="text-[10px] font-semibold text-slate-400 mt-0.5">
-              {stats.activePrograms} active programmes
-            </p>
-          </div>
-          <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-            <GraduationCap className="w-4 h-4" />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-emerald-200/70 p-3.5 shadow-xs flex items-center justify-between">
-          <div>
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-              Modules Completed
-            </span>
-            <p className="text-xl font-black text-emerald-700 mt-0.5">
-              {loading ? "…" : stats.completedModules.toLocaleString()}
-            </p>
-            <p className="text-[10px] font-semibold text-slate-400 mt-0.5">
-              Across student learning paths
-            </p>
-          </div>
-          <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-            <CheckSquare className="w-4 h-4" />
-          </div>
-        </div>
-
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0">
         <div className="bg-white rounded-2xl border border-indigo-200/70 p-3.5 shadow-xs flex items-center justify-between">
           <div>
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">

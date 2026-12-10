@@ -6,8 +6,6 @@ import { createSupabaseClient } from "@/lib/supabase";
 import {
   LayoutDashboard,
   Users,
-  BookOpen,
-  Route,
   FileCheck,
   BarChart3,
   FileText,
@@ -27,8 +25,6 @@ const NAV_SECTIONS = [
     items: [
       { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
       { label: "Users", href: "/admin/users", icon: Users },
-      { label: "Programs", href: "/admin/programs", icon: BookOpen },
-      { label: "Learning Paths", href: "/admin/learning-paths", icon: Route },
       { label: "Assessments", href: "/admin/assessments", icon: FileCheck },
     ],
   },
@@ -149,7 +145,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
             <input
               type="text"
-              placeholder="Search users, programs, assessments..."
+              placeholder="Search users, assessments..."
               className="w-full rounded-xl bg-slate-50 border border-slate-200 pl-9 pr-8 py-1.5 text-xs text-slate-900 font-medium placeholder-slate-400 focus:bg-white focus:border-[#F97316] focus:outline-none transition"
             />
             <span className="absolute right-2.5 top-2 text-[10px] font-bold text-slate-400 bg-white border border-slate-200 rounded px-1.5 py-0.5">

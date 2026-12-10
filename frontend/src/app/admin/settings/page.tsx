@@ -37,7 +37,6 @@ export default function AdminSettingsPage() {
     totalUsers: number;
     activeUsers: number;
     totalAssessments: number;
-    totalPrograms: number;
   } | null>(null);
 
   const [saving, setSaving] = useState(false);
@@ -72,7 +71,6 @@ export default function AdminSettingsPage() {
           totalUsers: statData.stats.totalUsers || 0,
           activeUsers: statData.stats.activeUsers || 0,
           totalAssessments: statData.stats.totalAssessments || 0,
-          totalPrograms: statData.stats.totalPrograms || 0,
         });
       }
 
@@ -557,13 +555,6 @@ export default function AdminSettingsPage() {
                 <span className="text-slate-500">Interviews Conducted</span>
                 <span className="font-extrabold text-indigo-600">
                   {stats ? stats.totalAssessments.toLocaleString() : "—"}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50">
-                <span className="text-slate-500">Active Programs</span>
-                <span className="font-extrabold text-emerald-600">
-                  {stats ? stats.totalPrograms.toLocaleString() : "—"}
                 </span>
               </div>
             </div>

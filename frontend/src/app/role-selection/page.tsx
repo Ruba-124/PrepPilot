@@ -82,7 +82,7 @@ export default function RoleSelectionPage() {
                 </div>
                 <h2 className="text-xl font-black text-[#1E2544] mb-1">Admin</h2>
                 <p className="text-xs font-semibold text-[#475569] leading-relaxed line-clamp-2">
-                  Manage users, content, programs, system health, and platform operations.
+                  Manage users, assessments, system health, and platform operations.
                 </p>
               </div>
 

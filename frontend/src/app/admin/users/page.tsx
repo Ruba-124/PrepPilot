@@ -11,7 +11,6 @@ interface AdminUser {
   target_role?: string;
   role: "user" | "admin";
   created_at: string;
-  programs?: number;
   progress?: number;
   status?: string;
 }

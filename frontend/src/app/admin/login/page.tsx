@@ -84,7 +84,7 @@ export default function AdminLoginPage() {
 
               <h2 className="text-lg font-black text-[#1E2544] tracking-tight">Platform Administration</h2>
               <p className="text-xs font-semibold text-[#64748B] max-w-xs mt-1 leading-relaxed">
-                Manage user role permissions, content programs, audit logs, and system diagnostics.
+                Manage user role permissions, assessments, audit logs, and system diagnostics.
               </p>
             </div>
 

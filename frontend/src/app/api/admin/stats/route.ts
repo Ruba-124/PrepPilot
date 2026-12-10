@@ -17,11 +17,6 @@ export async function GET() {
     const [
       profilesRes,
       sessionsRes,
-      programsRes,
-      learningPathsRes,
-      enrollmentsRes,
-      modulesRes,
-      moduleProgressRes,
       resumeAnalysesRes,
       auditLogsRes,
     ] = await Promise.all([
@@ -33,19 +28,6 @@ export async function GET() {
         .from("sessions")
         .select("id, role, domain, status, overall_score, created_at, completed_at, user_id")
         .order("created_at", { ascending: false }),
-      supabase.from("programs").select("id, title, status"),
-      supabase
-        .from("learning_paths")
-        .select("id, title, program_id, status"),
-      supabase
-        .from("program_enrollments")
-        .select("id, user_id, program_id, status, created_at")
-        .order("created_at", { ascending: false }),
-      supabase.from("learning_modules").select("id, title, learning_path_id"),
-      supabase
-        .from("module_progress")
-        .select("id, user_id, module_id, status, completed_at, updated_at, created_at")
-        .order("updated_at", { ascending: false }),
       supabase
         .from("resume_analyses")
         .select("id, user_id, file_name, target_role, ats_score, created_at")
@@ -61,24 +43,16 @@ export async function GET() {
 
     const profiles = profilesRes.data || [];
     const sessions = sessionsRes.data || [];
-    const programs = programsRes.data || [];
-    const learningPaths = learningPathsRes.data || [];
-    const enrollments = enrollmentsRes.data || [];
-    const modules = modulesRes.data || [];
-    const moduleProgress = moduleProgressRes.data || [];
     const resumeAnalyses = resumeAnalysesRes.data || [];
     const auditLogs = auditLogsRes.data || [];
 
     const profileMap = new Map(profiles.map((p) => [p.id, p]));
-    const programMap = new Map(programs.map((p) => [p.id, p]));
-    const moduleMap = new Map(modules.map((m) => [m.id, m]));
-    const pathToProgramMap = new Map(learningPaths.map((lp) => [lp.id, lp.program_id]));
 
     const totalUsers = profiles.length;
     const adminCount = profiles.filter((p) => p.role === "admin").length;
     const userCount = profiles.filter((p) => p.role === "user").length;
 
-    // Real 30-day active users: signed up OR interacted with interviews, enrolments, modules, or resume analyzer
+    // Real 30-day active users: signed up OR interacted with interviews or resume analyzer
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
     const activeUserIds = new Set<string>();
     profiles.forEach((p) => {
@@ -87,13 +61,6 @@ export async function GET() {
     sessions.forEach((s) => {
       const ts = s.completed_at || s.created_at;
       if (s.user_id && ts && ts >= thirtyDaysAgo) activeUserIds.add(s.user_id);
-    });
-    enrollments.forEach((e) => {
-      if (e.user_id && e.created_at && e.created_at >= thirtyDaysAgo) activeUserIds.add(e.user_id);
-    });
-    moduleProgress.forEach((mp) => {
-      const ts = mp.completed_at || mp.updated_at || mp.created_at;
-      if (mp.user_id && ts && ts >= thirtyDaysAgo) activeUserIds.add(mp.user_id);
     });
     resumeAnalyses.forEach((ra) => {
       if (ra.user_id && ra.created_at && ra.created_at >= thirtyDaysAgo) activeUserIds.add(ra.user_id);
@@ -134,39 +101,7 @@ export async function GET() {
 
     const atRiskUsers = validScores.filter((sc) => sc < 60).length;
 
-    // Programs, Learning Paths, Enrolments & Module Progress stats
-    const totalPrograms = programs.length;
-    const activePrograms = programs.filter((p) => p.status === "active").length;
-    const totalLearningPaths = learningPaths.length;
-    const totalEnrollments = enrollments.length;
-
-    // Calculate real module completion rate across enrolled users' modules
-    const modulesPerProgram = new Map<string, number>();
-    modules.forEach((m) => {
-      const progId = pathToProgramMap.get(m.learning_path_id);
-      if (progId) {
-        modulesPerProgram.set(progId, (modulesPerProgram.get(progId) || 0) + 1);
-      }
-    });
-
-    let totalExpectedModuleCompletions = 0;
-    enrollments.forEach((enr) => {
-      totalExpectedModuleCompletions += modulesPerProgram.get(enr.program_id) || 0;
-    });
-
-    const completedModulesCount = moduleProgress.filter((mp) => mp.status === "completed").length;
-    const learningCompletionRate =
-      totalExpectedModuleCompletions > 0
-        ? Math.min(100, Math.round((completedModulesCount / totalExpectedModuleCompletions) * 100))
-        : 0;
-
-    // Unified Completion Rate: considers interviews when present, plus learning progress when enrolled
-    const avgCompletionRate =
-      totalAssessments > 0 && totalExpectedModuleCompletions > 0
-        ? Math.round((interviewCompletionRate + learningCompletionRate) / 2)
-        : totalAssessments > 0
-        ? interviewCompletionRate
-        : learningCompletionRate;
+    const avgCompletionRate = interviewCompletionRate;
 
     // Resume Analyzer stats
     const totalResumeAnalyses = resumeAnalyses.length;
@@ -184,7 +119,7 @@ export async function GET() {
       text: string;
       timeAgo: string;
       timestampMs: number;
-      type: "session" | "enrollment" | "module" | "resume" | "user" | "admin";
+      type: "session" | "resume" | "user" | "admin";
     }> = [];
 
     auditLogs.forEach((log) => {
@@ -225,36 +160,6 @@ export async function GET() {
       });
     });
 
-    enrollments.slice(0, 6).forEach((enr) => {
-      const studentName = profileMap.get(enr.user_id)?.full_name || "Learner";
-      const progTitle = programMap.get(enr.program_id)?.title || "Programme";
-      const ts = new Date(enr.created_at).getTime() || 0;
-      activityEntries.push({
-        id: `enr-${enr.id}`,
-        text: `${studentName} enrolled in ${progTitle}`,
-        timeAgo: formatTimeAgo(enr.created_at),
-        timestampMs: ts,
-        type: "enrollment",
-      });
-    });
-
-    moduleProgress
-      .filter((mp) => mp.status === "completed")
-      .slice(0, 6)
-      .forEach((mp) => {
-        const studentName = profileMap.get(mp.user_id)?.full_name || "Learner";
-        const modTitle = moduleMap.get(mp.module_id)?.title || "Learning Module";
-        const dateStr = mp.completed_at || mp.updated_at || mp.created_at;
-        const ts = new Date(dateStr).getTime() || 0;
-        activityEntries.push({
-          id: `mod-${mp.id}`,
-          text: `${studentName} completed module: ${modTitle}`,
-          timeAgo: formatTimeAgo(dateStr),
-          timestampMs: ts,
-          type: "module",
-        });
-      });
-
     resumeAnalyses.slice(0, 6).forEach((ra) => {
       const studentName = profileMap.get(ra.user_id)?.full_name || "Learner";
       const ts = new Date(ra.created_at).getTime() || 0;
@@ -275,16 +180,9 @@ export async function GET() {
         stats: {
           totalUsers,
           activeUsers,
-          totalPrograms,
-          activePrograms,
-          totalLearningPaths,
           totalAssessments,
           completedAssessments: completedSessions.length,
           interviewCompletionRate,
-          totalEnrollments,
-          completedModules: completedModulesCount,
-          totalExpectedModuleCompletions,
-          learningCompletionRate,
           totalResumeAnalyses,
           avgAtsScore,
           avgCompletionRate,

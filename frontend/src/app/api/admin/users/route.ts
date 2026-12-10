@@ -121,7 +121,6 @@ export async function GET(request: NextRequest) {
         status: "Active",
         created_at: p.created_at || authUser?.created_at || new Date().toISOString(),
         joinedAt: p.created_at || authUser?.created_at || new Date().toISOString(),
-        programs: sessionMap[p.id]?.count ? 1 : 0,
         progress: sessionMap[p.id]?.count ? 75 : 0,
         interviewsCount: sessionMap[p.id]?.count || 0,
         resumeUrl: p.resume_url,
@@ -264,7 +263,6 @@ export async function POST(request: NextRequest) {
         status: "Active",
         created_at: newProfile.created_at,
         joinedAt: newProfile.created_at,
-        programs: 0,
         progress: 0,
         interviewsCount: 0,
       },
@@ -303,7 +301,6 @@ export async function DELETE(request: NextRequest) {
 
     // Clean up dependent records
     await adminDb.from("sessions").delete().eq("user_id", id);
-    await adminDb.from("program_enrollments").delete().eq("user_id", id);
     await adminDb.from("profiles").delete().eq("id", id);
 
     // Delete from auth.users
