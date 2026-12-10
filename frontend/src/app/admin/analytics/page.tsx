@@ -8,6 +8,10 @@ interface AnalyticsData {
   completedSessions: number;
   avgScore: number;
   passRate: number;
+  totalEnrollments?: number;
+  completedModules?: number;
+  totalResumeAnalyses?: number;
+  avgAtsScore?: number;
   roleDistribution: {
     users: number;
     admins: number;
@@ -25,19 +29,30 @@ export default function AdminAnalyticsPage() {
   const [range, setRange] = useState("30d");
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchAnalytics = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const res = await fetch(`/api/admin/analytics?range=${range}`);
-      const json = await res.json();
-      if (json.success) setData(json.analytics);
-    } catch {}
+      const res = await fetch(`/api/admin/analytics?range=${range}`, { cache: "no-store" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        setError(json.error || "Failed to load platform analytics.");
+      } else {
+        setData(json.analytics);
+      }
+    } catch {
+      setError("Network error while fetching analytics.");
+    }
     setLoading(false);
   }, [range]);
 
   useEffect(() => {
     fetchAnalytics();
+    const onFocus = () => fetchAnalytics();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, [fetchAnalytics]);
 
   return (
@@ -49,7 +64,7 @@ export default function AdminAnalyticsPage() {
             Platform Analytics
           </h1>
           <p className="font-sans text-sm text-slate-500 mt-1">
-            Data insights, role distribution, user growth, and performance trends.
+            Data insights, role distribution, learning engagement, and performance trends.
           </p>
         </div>
 
@@ -78,6 +93,12 @@ export default function AdminAnalyticsPage() {
         </div>
       </div>
 
+      {error && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-700">
+          {error}
+        </div>
+      )}
+
       {loading || !data ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 animate-pulse">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -85,7 +106,7 @@ export default function AdminAnalyticsPage() {
           ))}
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-5 pr-1">
           {/* Key Analytics Summary */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
@@ -128,6 +149,41 @@ export default function AdminAnalyticsPage() {
                 {data.passRate}%
               </p>
               <span className="block text-[11px] text-slate-500 mt-1">Score ≥ 70%</span>
+            </div>
+          </div>
+
+          {/* Learning & Resume Activity Row */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+            <div className="rounded-2xl border border-blue-200/80 bg-white p-5 shadow-xs">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Programme Enrolments
+              </span>
+              <p className="font-serif text-2xl font-semibold text-blue-700 mt-1.5">
+                {data.totalEnrollments ?? 0}
+              </p>
+              <span className="block text-[11px] text-slate-500 mt-1">In selected range</span>
+            </div>
+
+            <div className="rounded-2xl border border-emerald-200/80 bg-white p-5 shadow-xs">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Learning Modules Completed
+              </span>
+              <p className="font-serif text-2xl font-semibold text-emerald-700 mt-1.5">
+                {data.completedModules ?? 0}
+              </p>
+              <span className="block text-[11px] text-slate-500 mt-1">In selected range</span>
+            </div>
+
+            <div className="rounded-2xl border border-amber-200/80 bg-white p-5 shadow-xs">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Resume ATS Checks
+              </span>
+              <p className="font-serif text-2xl font-semibold text-amber-700 mt-1.5">
+                {data.totalResumeAnalyses ?? 0}
+              </p>
+              <span className="block text-[11px] text-slate-500 mt-1">
+                Mean ATS Score: {data.avgAtsScore ?? 0}%
+              </span>
             </div>
           </div>
 

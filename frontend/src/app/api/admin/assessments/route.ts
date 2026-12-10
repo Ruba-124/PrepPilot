@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { requireAdminUser, getSupabaseAdminClient } from "@/lib/admin-auth";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   const auth = await requireAdminUser();
   if (!auth.authorized) {

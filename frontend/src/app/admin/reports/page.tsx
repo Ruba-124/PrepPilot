@@ -5,7 +5,7 @@ import { useState } from "react";
 export default function AdminReportsPage() {
   const [downloading, setDownloading] = useState<string | null>(null);
 
-  function handleDownload(reportType: "users" | "assessments" | "programs") {
+  function handleDownload(reportType: "users" | "assessments" | "programs" | "learning") {
     setDownloading(reportType);
     window.location.href = `/api/admin/reports?type=${reportType}&export=csv`;
     setTimeout(() => setDownloading(null), 1500);
@@ -104,12 +104,12 @@ export default function AdminReportsPage() {
           </div>
           <button
             type="button"
-            onClick={() => handleDownload("users")}
+            onClick={() => handleDownload("learning")}
             disabled={Boolean(downloading)}
             className="w-full rounded-xl border border-indigo-200 bg-indigo-50 py-2 font-bold text-xs text-indigo-700 hover:bg-indigo-100 transition disabled:opacity-50 flex items-center justify-center gap-1.5"
           >
             <span>📥</span>
-            <span>Export Learning Paths CSV</span>
+            <span>{downloading === "learning" ? "Exporting CSV…" : "Export Learning Paths CSV"}</span>
           </button>
         </div>
       </div>
