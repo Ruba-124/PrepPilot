@@ -22,7 +22,6 @@ import {
   Target,
   Flame,
   FileSearch,
-  GraduationCap,
   ArrowRight,
   Sparkles,
   CalendarDays,
@@ -30,7 +29,6 @@ import {
 import type {
   ActivityDay,
   CategoryScore,
-  LearningProgressSnapshot,
   RadarMetric,
   ResumeAnalysisSnapshot,
   ScoreProgressionPoint,
@@ -612,10 +610,8 @@ function RadialRing({
 
 export function ResumeAndLearningSnapshotCard({
   resume,
-  learning,
 }: {
   resume: ResumeAnalysisSnapshot | null;
-  learning: LearningProgressSnapshot;
 }) {
   const atsColor =
     resume == null
@@ -631,12 +627,12 @@ export function ResumeAndLearningSnapshotCard({
       <div>
         <h2 className="text-sm font-black text-slate-900">Readiness Snapshot</h2>
         <p className="text-[11px] font-semibold text-slate-400">
-          Resume ATS & active curriculum progress
+          Latest resume ATS readiness &amp; keyword scan
         </p>
       </div>
 
       {/* Resume ATS Block */}
-      <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 flex items-center gap-3.5">
+      <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 flex items-center gap-3.5 my-auto">
         <RadialRing percentage={resume ? resume.atsScore : null} color={atsColor} label="ATS" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400">
@@ -666,39 +662,6 @@ export function ResumeAndLearningSnapshotCard({
             className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#4F46E5] hover:text-indigo-700 mt-1.5 transition"
           >
             <span>Improve Resume</span>
-            <ArrowRight className="w-3 h-3" />
-          </Link>
-        </div>
-      </div>
-
-      {/* Learning Module Progress Block */}
-      <div className="rounded-xl border border-slate-200/80 bg-indigo-50/40 p-3.5 flex items-center gap-3.5">
-        <RadialRing
-          percentage={learning.completionPercentage}
-          color="#4F46E5"
-          trackColor="#E0E7FF"
-          label="DONE"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-indigo-600">
-            <GraduationCap className="w-3.5 h-3.5" />
-            <span>Learning Modules</span>
-          </div>
-          <p className="text-xs font-extrabold text-slate-900 mt-0.5">
-            {learning.completedModules} of {learning.totalModules || 0} modules completed
-          </p>
-          <p className="text-[10px] font-semibold text-slate-500">
-            {learning.inProgressModules > 0
-              ? `${learning.inProgressModules} module${learning.inProgressModules === 1 ? "" : "s"} in progress`
-              : learning.completedModules > 0
-              ? "Keep your momentum going"
-              : "Start a structured roadmap"}
-          </p>
-          <Link
-            href="/my-learning"
-            className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#4F46E5] hover:text-indigo-700 mt-1.5 transition"
-          >
-            <span>Continue Learning</span>
             <ArrowRight className="w-3 h-3" />
           </Link>
         </div>

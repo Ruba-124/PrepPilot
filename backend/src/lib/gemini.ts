@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 
 export interface GeneratedQuestion {
   prompt: string;
@@ -18,8 +18,12 @@ export interface AnswerEvaluation {
   followUpTip?: string;
 }
 
-const DEFAULT_MODEL = process.env.GEMINI_FAST_MODEL || "gemini-3-flash-preview";
+const DEFAULT_MODEL = process.env.GEMINI_FAST_MODEL || "gemini-3.5-flash-lite";
+const SECONDARY_FAST_MODEL = "gemini-3.1-flash-lite";
 const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001";
+
+let cachedGeminiClient: GoogleGenAI | null = null;
+let cachedGeminiApiKey: string | null = null;
 
 export function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -28,7 +32,41 @@ export function getGeminiClient(): GoogleGenAI {
       "Missing GEMINI_API_KEY in environment. Please add your GEMINI_API_KEY to backend/.env."
     );
   }
-  return new GoogleGenAI({ apiKey });
+  if (!cachedGeminiClient || cachedGeminiApiKey !== apiKey) {
+    cachedGeminiClient = new GoogleGenAI({ apiKey });
+    cachedGeminiApiKey = apiKey;
+  }
+  return cachedGeminiClient;
+}
+
+async function generateFastJson(
+  ai: GoogleGenAI,
+  params: {
+    contents: string;
+    systemInstruction: string;
+    temperature: number;
+    maxOutputTokens?: number;
+  }
+) {
+  let lastError: unknown;
+  for (const model of [DEFAULT_MODEL, SECONDARY_FAST_MODEL]) {
+    try {
+      return await ai.models.generateContent({
+        model,
+        contents: params.contents,
+        config: {
+          systemInstruction: params.systemInstruction,
+          responseMimeType: "application/json",
+          temperature: params.temperature,
+          ...(params.maxOutputTokens ? { maxOutputTokens: params.maxOutputTokens } : {}),
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+        },
+      });
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError;
 }
 
 /**
@@ -85,14 +123,11 @@ Do NOT wrap output in markdown code blocks or add explanatory conversational tex
   const userPrompt = contextBlocks.join("\n\n");
 
   try {
-    const response = await ai.models.generateContent({
-      model: DEFAULT_MODEL,
+    const response = await generateFastJson(ai, {
       contents: userPrompt,
-      config: {
-        systemInstruction,
-        responseMimeType: "application/json",
-        temperature: 0.7,
-      },
+      systemInstruction,
+      temperature: 0.5,
+      maxOutputTokens: Math.min(1800, 260 * count + 150),
     });
 
     const rawText = response.text?.trim() || "[]";
@@ -160,14 +195,11 @@ Do NOT wrap output in markdown code blocks or add conversational prose. Output p
     .join("\n\n");
 
   try {
-    const response = await ai.models.generateContent({
-      model: DEFAULT_MODEL,
+    const response = await generateFastJson(ai, {
       contents: userContent,
-      config: {
-        systemInstruction,
-        responseMimeType: "application/json",
-        temperature: 0.3,
-      },
+      systemInstruction,
+      temperature: 0.2,
+      maxOutputTokens: 420,
     });
 
     const rawText = response.text?.trim() || "{}";
@@ -233,14 +265,11 @@ Return strictly valid JSON matching this schema:
 Output pure JSON only, without markdown backticks.`;
 
   try {
-    const response = await ai.models.generateContent({
-      model: DEFAULT_MODEL,
-      contents: `Candidate Resume Text:\n\n${resumeText.slice(0, 10000)}`,
-      config: {
-        systemInstruction,
-        responseMimeType: "application/json",
-        temperature: 0.2,
-      },
+    const response = await generateFastJson(ai, {
+      contents: `Candidate Resume Text:\n\n${resumeText.slice(0, 9000)}`,
+      systemInstruction,
+      temperature: 0.2,
+      maxOutputTokens: 1200,
     });
 
     const rawText = response.text?.trim() || "{}";
@@ -358,14 +387,11 @@ Evaluation Feedback: ${item.feedback || "N/A"}
   .join("\n---")}`;
 
   try {
-    const response = await ai.models.generateContent({
-      model: DEFAULT_MODEL,
+    const response = await generateFastJson(ai, {
       contents: promptText,
-      config: {
-        systemInstruction,
-        responseMimeType: "application/json",
-        temperature: 0.3,
-      },
+      systemInstruction,
+      temperature: 0.25,
+      maxOutputTokens: 1600,
     });
 
     const rawText = response.text?.trim() || "{}";

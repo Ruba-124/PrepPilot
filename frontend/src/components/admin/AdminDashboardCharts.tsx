@@ -18,12 +18,10 @@ import {
 } from "recharts";
 import {
   Activity,
-  Award,
   BookOpen,
   CheckCircle2,
   Compass,
   FileSearch,
-  GraduationCap,
   Layers,
   ShieldCheck,
   Sparkles,
@@ -576,80 +574,31 @@ export function InterviewVsAtsBarChart({
 }
 
 /* -------------------------------------------------------------------------- */
-/* 5. Learning Programmes & Resume Skill Gaps Card                            */
+/* 5. Resume Skill Gaps & ATS Insights Card                                  */
 /* -------------------------------------------------------------------------- */
 export function LearningAndSkillGapsCard({
-  learning,
   skillGaps,
 }: {
-  learning: LearningAdoptionData;
   skillGaps: SkillGapItem[];
 }) {
   return (
     <div className="h-full bg-white rounded-2xl border border-slate-200 p-6 md:p-7 shadow-card hover:shadow-cardHover transition-shadow flex flex-col justify-between gap-5">
       <div className="flex items-center gap-2.5">
-        <span className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
-          <GraduationCap className="w-4 h-4" />
+        <span className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center shrink-0">
+          <FileSearch className="w-4 h-4" />
         </span>
         <div>
           <h3 className="font-heading text-base md:text-lg font-semibold text-slate-800">
-            Learning Adoption &amp; Resume Skill Gaps
+            Platform Resume Skill Gaps
           </h3>
           <p className="text-xs text-slate-500">
-            Synced with My Learning syllabi &amp; ATS keyword audits
+            Top missing keywords aggregated from candidate ATS scans
           </p>
         </div>
       </div>
-
-      {/* Adoption Mini KPIs */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/80 p-3.5">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Course Enrollments
-          </span>
-          <p className="font-heading text-xl font-bold text-[#4F46E5] mt-0.5">
-            {learning.totalEnrollments}
-          </p>
-          <span className="text-[10px] font-medium text-slate-500">
-            Across {learning.activeCoursesCount} active courses
-          </span>
-        </div>
-
-        <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/80 p-3.5">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Topics Completed
-          </span>
-          <p className="font-heading text-xl font-bold text-emerald-600 mt-0.5">
-            {learning.totalTopicsCompleted}
-          </p>
-          <span className="text-[10px] font-medium text-slate-500">
-            Of {learning.totalCurriculumModules} syllabus topics
-          </span>
-        </div>
-      </div>
-
-      {/* Most Popular Course */}
-      {learning.mostPopularCourse && (
-        <div className="rounded-xl bg-indigo-50/60 border border-indigo-200/80 px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Award className="w-4 h-4 text-[#4F46E5] shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#4F46E5]">
-                Most Popular Course
-              </p>
-              <p className="text-xs font-semibold text-slate-900 truncate">
-                {learning.mostPopularCourse.title}
-              </p>
-            </div>
-          </div>
-          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white text-[#4F46E5] border border-indigo-200 shrink-0">
-            {learning.mostPopularCourse.enrollments} enrolled
-          </span>
-        </div>
-      )}
 
       {/* Top Platform-Wide Resume Skill Gaps */}
-      <div className="space-y-2.5">
+      <div className="space-y-2.5 flex-1">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
             Top Platform-Wide Skill Gaps
@@ -658,12 +607,12 @@ export function LearningAndSkillGapsCard({
         </div>
 
         {skillGaps.length === 0 ? (
-          <p className="text-xs text-slate-400 py-3 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
+          <p className="text-xs text-slate-400 py-6 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
             No missing skill gaps recorded in ATS scans yet.
           </p>
         ) : (
-          <div className="space-y-2.5">
-            {skillGaps.slice(0, 5).map((gap) => (
+          <div className="space-y-3">
+            {skillGaps.slice(0, 6).map((gap) => (
               <div key={gap.skill} className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-slate-800 truncate pr-2">{gap.skill}</span>
@@ -689,7 +638,7 @@ export function LearningAndSkillGapsCard({
 /* -------------------------------------------------------------------------- */
 /* 6. Structured Filterable Recent Platform Activity Stream                   */
 /* -------------------------------------------------------------------------- */
-type ActivityFilter = "all" | "session" | "resume" | "enrollment" | "admin";
+type ActivityFilter = "all" | "session" | "resume" | "admin";
 
 const EVENT_BADGES: Record<
   AdminActivityEntry["type"],
@@ -757,7 +706,7 @@ export function AdminActivityStream({
               Recent Platform Activity
             </h3>
             <p className="text-xs text-slate-500">
-              Chronological stream of learner interviews, ATS scans, enrollments, and admin actions
+              Chronological stream of learner interviews, ATS scans, and admin actions
             </p>
           </div>
         </div>
@@ -768,7 +717,6 @@ export function AdminActivityStream({
               { id: "all", label: "All Activity" },
               { id: "session", label: "Interviews" },
               { id: "resume", label: "ATS Checks" },
-              { id: "enrollment", label: "Course Enrollments" },
               { id: "admin", label: "Admin Actions" },
             ] as const
           ).map((tab) => {

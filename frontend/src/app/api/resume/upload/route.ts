@@ -35,17 +35,18 @@ export async function POST(req: NextRequest) {
       throw err;
     }
 
-    // Chunk and index into Pinecone with Gemini embeddings
-    const indexResult = await indexResumeChunks({
-      userId,
-      resumeText,
-      fileName,
-    });
-
-    await storage.saveResumeText(userId, resumeText, {
-      full_name: authenticated.fullName,
-      target_role: authenticated.targetRole,
-    });
+    // Index into Pinecone and persist raw resume_text in parallel
+    const [indexResult] = await Promise.all([
+      indexResumeChunks({
+        userId,
+        resumeText,
+        fileName,
+      }),
+      storage.saveResumeText(userId, resumeText, {
+        full_name: authenticated.fullName,
+        target_role: authenticated.targetRole,
+      }),
+    ]);
 
     return NextResponse.json({
       ok: true,

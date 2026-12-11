@@ -23,6 +23,8 @@ export default function InterviewPage({ params }: { params: { sessionId: string 
 
   const [result, setResult] = useState<Answer | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [submittingStage, setSubmittingStage] = useState(0);
+  const [finishing, setFinishing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,17 +49,46 @@ export default function InterviewPage({ params }: { params: { sessionId: string 
   const recognitionRef = useRef<any>(null);
 
   useEffect(() => {
+    let active = true;
     getSession(params.sessionId)
-      .then((data) => {
-        setQuestions(data.questions);
+      .then(async (data) => {
+        if (!active) return;
+        if (data.session?.status === "completed") {
+          setFinishing(true);
+          router.replace("/dashboard");
+          return;
+        }
+        const loadedQuestions = data.questions || [];
+        const firstUnansweredIndex = loadedQuestions.findIndex(
+          (q) => !q.answers || q.answers.length === 0
+        );
+        if (loadedQuestions.length > 0 && firstUnansweredIndex === -1) {
+          // All questions already answered — finalize and go straight to dashboard
+          setFinishing(true);
+          try {
+            await completeSession(params.sessionId);
+          } catch {}
+          router.replace("/dashboard");
+          return;
+        }
+        setQuestions(loadedQuestions);
         setRole(data.session.role);
+        if (firstUnansweredIndex > 0) {
+          setIndex(firstUnansweredIndex);
+        }
       })
       .catch((err) => {
+        if (!active) return;
         console.error(err);
         setError("Failed to load interview session.");
       })
-      .finally(() => setLoading(false));
-  }, [params.sessionId]);
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [params.sessionId, router]);
 
   // Check speech recognition support
   useEffect(() => {
@@ -176,7 +207,7 @@ export default function InterviewPage({ params }: { params: { sessionId: string 
 
   // Auto-speak question when question changes or when session begins
   useEffect(() => {
-    if (current && voiceMode && hasStartedVoiceSession && !result) {
+    if (current && voiceMode && hasStartedVoiceSession && !result && !finishing) {
       // Small pause before speaking
       const timeout = setTimeout(() => {
         speakText(current.prompt, () => {
@@ -198,7 +229,7 @@ export default function InterviewPage({ params }: { params: { sessionId: string 
         stopAgentSpeech();
       };
     }
-  }, [index, current, voiceMode, hasStartedVoiceSession, autoListenAfterQuestion, speakText, stopAgentSpeech, result]);
+  }, [index, current, voiceMode, hasStartedVoiceSession, autoListenAfterQuestion, speakText, stopAgentSpeech, result, finishing]);
 
   function startVoiceExperience() {
     setHasStartedVoiceSession(true);
@@ -255,6 +286,19 @@ export default function InterviewPage({ params }: { params: { sessionId: string 
     }
   }
 
+  useEffect(() => {
+    if (!submitting) {
+      setSubmittingStage(0);
+      return;
+    }
+    const t1 = setTimeout(() => setSubmittingStage(1), 500);
+    const t2 = setTimeout(() => setSubmittingStage(2), 1400);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [submitting]);
+
   async function handleSubmit() {
     if (!current || !answerText.trim()) return;
     stopAgentSpeech();
@@ -295,33 +339,49 @@ export default function InterviewPage({ params }: { params: { sessionId: string 
   }
 
   async function handleNext() {
+    if (finishing) return;
     stopAgentSpeech();
-    setResult(null);
-    setAnswerText("");
-    baseTextRef.current = "";
-    setShowSnippet(false);
-    setSecondsElapsed(0);
-    setIsTimerActive(true);
+    if (isListening && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {}
+      setIsListening(false);
+    }
 
     if (index + 1 < questions.length) {
+      setResult(null);
+      setAnswerText("");
+      baseTextRef.current = "";
+      setShowSnippet(false);
+      setSecondsElapsed(0);
+      setIsTimerActive(true);
       setIndex(index + 1);
-    } else {
-      try {
-        await completeSession(params.sessionId);
-        const detail = await getSession(params.sessionId);
-        if (detail && detail.session) {
-          const allAnswers = detail.questions?.flatMap((q) => q.answers || []) || [];
-          recordSessionInStorage({
-            ...detail.session,
-            questions: detail.questions,
-            allAnswers,
-          });
-        }
-      } catch (err) {
-        console.warn("Could not save completed interview to local storage:", err);
-      }
-      router.push(`/dashboard`);
+      return;
     }
+
+    // Last question completed — keep current evaluation visible while saving and redirecting to dashboard
+    setFinishing(true);
+    setIsTimerActive(false);
+    try {
+      const completed = await completeSession(params.sessionId);
+      if (completed?.session) {
+        const updatedQuestions = questions.map((q) =>
+          q.id === current?.id && result
+            ? { ...q, answers: [...(q.answers || []), result] }
+            : q
+        );
+        const allAnswers = updatedQuestions.flatMap((q) => q.answers || []);
+        recordSessionInStorage({
+          ...completed.session,
+          questions: updatedQuestions,
+          allAnswers,
+        });
+      }
+    } catch (err) {
+      console.warn("Could not finalize interview session cleanly:", err);
+    }
+    router.replace("/dashboard");
+    router.refresh();
   }
 
   function handleTryAgain() {
@@ -336,12 +396,14 @@ export default function InterviewPage({ params }: { params: { sessionId: string 
     return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   };
 
-  if (loading) {
+  if (loading || (finishing && !current)) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F8FAFC] text-slate-700 font-sans">
         <div className="flex flex-col items-center gap-3">
           <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#4F46E5] border-t-transparent" />
-          <p className="text-sm font-medium text-slate-500">Preparing your voice interview room…</p>
+          <p className="text-sm font-medium text-slate-500">
+            {finishing ? "Redirecting to your dashboard…" : "Preparing your voice interview room…"}
+          </p>
         </div>
       </main>
     );
@@ -637,9 +699,32 @@ export default function InterviewPage({ params }: { params: { sessionId: string 
                   disabled={submitting || !answerText.trim()}
                   className="rounded-xl bg-gradient-to-r from-[#4F46E5] to-violet-600 hover:from-indigo-700 hover:to-violet-700 px-6 py-2.5 text-sm font-semibold text-white transition disabled:opacity-50 shadow-card"
                 >
-                  {submitting ? "Scoring Answer in Real Time..." : "Submit Answer"}
+                  {submitting
+                    ? submittingStage === 0
+                      ? "Submitting answer..."
+                      : submittingStage === 1
+                      ? "Evaluating technical depth..."
+                      : "Generating coaching feedback..."
+                    : "Submit Answer"}
                 </button>
               </div>
+
+              {submitting && (
+                <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-5 space-y-3 animate-pulse">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#4F46E5]">
+                      {submittingStage === 0
+                        ? "Step 1/3 · Analyzing answer structure..."
+                        : submittingStage === 1
+                        ? "Step 2/3 · Checking rubric & technical depth..."
+                        : "Step 3/3 · Preparing score & exemplar feedback..."}
+                    </span>
+                    <div className="h-4 w-16 rounded-full bg-indigo-200/70" />
+                  </div>
+                  <div className="h-3 w-3/4 rounded bg-slate-200/80" />
+                  <div className="h-3 w-1/2 rounded bg-slate-200/70" />
+                </div>
+              )}
             </div>
           ) : (
             /* Evaluation Results Phase */
@@ -774,7 +859,8 @@ export default function InterviewPage({ params }: { params: { sessionId: string 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <button
                   onClick={handleTryAgain}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:border-indigo-200 hover:text-[#4F46E5] transition inline-flex items-center gap-1.5 shadow-xs"
+                  disabled={finishing}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:border-indigo-200 hover:text-[#4F46E5] transition inline-flex items-center gap-1.5 shadow-xs disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Refine &amp; Practice Answer Again</span>
@@ -782,9 +868,16 @@ export default function InterviewPage({ params }: { params: { sessionId: string 
 
                 <button
                   onClick={handleNext}
-                  className="rounded-xl bg-gradient-to-r from-[#4F46E5] to-violet-600 hover:from-indigo-700 hover:to-violet-700 px-6 py-2.5 text-sm font-semibold text-white transition shadow-card inline-flex items-center gap-1.5"
+                  disabled={finishing}
+                  className="rounded-xl bg-gradient-to-r from-[#4F46E5] to-violet-600 hover:from-indigo-700 hover:to-violet-700 px-6 py-2.5 text-sm font-semibold text-white transition shadow-card inline-flex items-center gap-1.5 disabled:opacity-70"
                 >
-                  <span>{index + 1 < questions.length ? "Next Question" : "Finish Session & View Dashboard"}</span>
+                  <span>
+                    {finishing
+                      ? "Completing & Opening Dashboard..."
+                      : index + 1 < questions.length
+                      ? "Next Question"
+                      : "Finish Session & View Dashboard"}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>

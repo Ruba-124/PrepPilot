@@ -13,7 +13,10 @@ export async function POST(
     }
 
     const { sessionId } = params;
-    const session = await storage.getSession(sessionId);
+    const [session, answers] = await Promise.all([
+      storage.getSession(sessionId),
+      storage.getAnswers(sessionId),
+    ]);
     if (!session) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
@@ -22,7 +25,6 @@ export async function POST(
       return NextResponse.json({ error: "Forbidden." }, { status: 403 });
     }
 
-    const answers = await storage.getAnswers(sessionId);
     const validScores = answers
       .map((a) => a.score)
       .filter((s): s is number => typeof s === "number" && !isNaN(s));

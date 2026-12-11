@@ -417,8 +417,8 @@ export default function AdminDashboardPage() {
       {/* ================================================================== */}
       <ScrollSection>
         <SectionHeading
-          title="Readiness & Curriculum Engagement"
-          subtitle="Compare mock interview scores against resume ATS match and monitor syllabus adoption"
+          title="Readiness &amp; Resume Skill Gaps"
+          subtitle="Compare mock interview scores against resume ATS match and monitor platform skill gaps"
         />
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
           <div className="min-w-0">
@@ -426,7 +426,6 @@ export default function AdminDashboardPage() {
           </div>
           <div className="min-w-0">
             <LearningAndSkillGapsCard
-              learning={stats.learningAdoption}
               skillGaps={stats.topResumeSkillGaps}
             />
           </div>
@@ -439,7 +438,7 @@ export default function AdminDashboardPage() {
       <ScrollSection>
         <SectionHeading
           title="Live Platform Activity"
-          subtitle="Filterable real-time stream of candidate interviews, ATS scans, course enrollments, and admin actions"
+          subtitle="Filterable real-time stream of candidate interviews, ATS scans, and admin actions"
         />
         <AdminActivityStream
           activities={stats.recentActivity}

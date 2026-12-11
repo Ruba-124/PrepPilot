@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   LayoutDashboard,
-  GraduationCap,
   FileSearch,
   FileCheck,
   User,
@@ -25,7 +24,6 @@ interface StudentSidebarProps {
 
 const NAV_ITEMS = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard, exact: true, adminOnly: false },
-  { label: "My Learning", href: "/my-learning", icon: GraduationCap, exact: false, adminOnly: false },
   { label: "Resume Analyzer", href: "/dashboard/resume-analyzer", icon: FileSearch, exact: false, adminOnly: false },
   { label: "Mock Interview", href: "/upload", icon: FileCheck, exact: false, adminOnly: false },
   { label: "Admin Console", href: "/admin/login", icon: User, exact: false, adminOnly: true },
@@ -33,7 +31,6 @@ const NAV_ITEMS = [
 
 export default function StudentSidebar({
   fullName,
-  targetRole,
   userRole = "user",
   onSignOut,
 }: StudentSidebarProps) {
@@ -149,9 +146,6 @@ export default function StudentSidebar({
         <div className="px-3 py-2 rounded-xl bg-slate-50/80 border border-slate-200/70 mb-1.5">
           <p className="text-xs font-semibold text-slate-900 truncate capitalize">
             {formattedName}
-          </p>
-          <p className="text-[11px] font-medium text-[#4F46E5] truncate mt-0.5">
-            {targetRole || "Learner"}
           </p>
         </div>
         <button

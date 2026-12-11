@@ -25,12 +25,14 @@ answersRouter.post("/", async (req, res) => {
   const { questionId, sessionId, answerText } = parseResult.data;
 
   try {
-    const question = await storage.getQuestion(questionId);
+    const [question, session] = await Promise.all([
+      storage.getQuestion(questionId),
+      storage.getSession(sessionId),
+    ]);
     if (!question) {
       return res.status(404).json({ error: "Question not found" });
     }
 
-    const session = await storage.getSession(sessionId);
     if (!session) {
       return res.status(404).json({ error: "Session not found" });
     }
@@ -74,13 +76,15 @@ answersRouter.post("/:sessionId/complete", async (req, res) => {
   const { sessionId } = req.params;
 
   try {
-    const session = await storage.getSession(sessionId);
+    const [session, questions, answers] = await Promise.all([
+      storage.getSession(sessionId),
+      storage.getQuestions(sessionId),
+      storage.getAnswers(sessionId),
+    ]);
     if (!session) {
       return res.status(404).json({ error: "Session not found" });
     }
 
-    const questions = await storage.getQuestions(sessionId);
-    const answers = await storage.getAnswers(sessionId);
     const resumeAnalysis = await storage.getResumeAnalysis(session.user_id);
 
     const qaList = questions.map((q) => {

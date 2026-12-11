@@ -7,10 +7,6 @@ import { motion, useReducedMotion } from "framer-motion";
 import { createSupabaseClient } from "@/lib/supabase";
 import StudentSidebar from "@/components/StudentSidebar";
 import {
-  computeLearningSummary,
-  loadLearningProgressMap,
-} from "@/lib/hardcoded-learning";
-import {
   ActivityHeatmapCard,
   KpiSparkline,
   ReadinessRadarAndBreakdown,
@@ -30,7 +26,6 @@ import {
 import type {
   DashboardData,
   InterviewHistoryItem,
-  LearningProgressSnapshot,
 } from "@/components/dashboard/types";
 import {
   FileSearch,
@@ -75,7 +70,6 @@ export default function UserDashboardPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const [selectedSession, setSelectedSession] = useState<InterviewHistoryItem | null>(null);
-  const [localLearning, setLocalLearning] = useState<LearningProgressSnapshot | null>(null);
   const [clientUser, setClientUser] = useState<string | null>(null);
   const [clientRole, setClientRole] = useState<string>("user");
 
@@ -110,7 +104,6 @@ export default function UserDashboardPage() {
   }, [fetchDashboard]);
 
   useEffect(() => {
-    let resolvedUserId: string | undefined;
     try {
       const cc = document.cookie
         .split("; ")
@@ -118,7 +111,6 @@ export default function UserDashboardPage() {
       if (cc) {
         const val = cc.slice(cc.indexOf("=") + 1);
         const parsed = JSON.parse(decodeURIComponent(val));
-        if (parsed?.id) resolvedUserId = parsed.id;
         if (parsed?.role) setClientRole(String(parsed.role));
         if (parsed?.full_name && parsed.full_name !== "Candidate") {
           setClientUser(parsed.full_name);
@@ -129,21 +121,7 @@ export default function UserDashboardPage() {
     } catch {
       // ignore cookie parse error
     }
-
-    try {
-      const progressMap = loadLearningProgressMap(data?.user?.id || resolvedUserId);
-      const summary = computeLearningSummary(progressMap);
-      setLocalLearning({
-        totalModules: summary.stats.totalModules,
-        completedModules: summary.stats.completedModules,
-        inProgressModules: 0,
-        completionPercentage: summary.stats.overallProgress,
-        source: summary.stats.completedModules > 0 ? "local" : "none",
-      });
-    } catch {
-      // ignore localStorage read errors
-    }
-  }, [data?.user?.id]);
+  }, []);
 
   async function handleSignOut() {
     try {
@@ -202,28 +180,6 @@ export default function UserDashboardPage() {
   const interviewHistory = data?.interviewHistory || [];
   const inProgressSession = data?.inProgressSession || null;
   const kpiSparklines = data?.kpiSparklines || { scoresTrend: [], questionsTrend: [] };
-
-  const learningProgress: LearningProgressSnapshot = useMemo(() => {
-    const remote = data?.learningProgress;
-    if (remote && remote.source === "supabase" && remote.totalModules > 0) {
-      return remote;
-    }
-    if (localLearning && localLearning.completedModules > 0) {
-      return localLearning;
-    }
-    if (remote && remote.totalModules > 0) {
-      return remote;
-    }
-    return (
-      localLearning || {
-        totalModules: 0,
-        completedModules: 0,
-        inProgressModules: 0,
-        completionPercentage: 0,
-        source: "none",
-      }
-    );
-  }, [data?.learningProgress, localLearning]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
@@ -644,7 +600,7 @@ export default function UserDashboardPage() {
             <ScrollSection>
               <SectionHeading
                 title="Performance & Readiness"
-                subtitle="Chronological mock interview score trajectory paired with your resume ATS and curriculum completion"
+                subtitle="Chronological mock interview score trajectory paired with your resume ATS readiness"
               />
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
                 <div className="lg:col-span-8 min-w-0">
@@ -653,7 +609,6 @@ export default function UserDashboardPage() {
                 <div className="lg:col-span-4 min-w-0">
                   <ResumeAndLearningSnapshotCard
                     resume={data?.latestResumeAnalysis || null}
-                    learning={learningProgress}
                   />
                 </div>
               </div>

@@ -20,7 +20,6 @@ import {
   LogOut,
   Search,
   Sparkles,
-  GraduationCap,
   Menu,
   X,
 } from "lucide-react";
@@ -32,7 +31,6 @@ const NAV_SECTIONS = [
       { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
       { label: "Users", href: "/admin/users", icon: Users },
       { label: "Assessments", href: "/admin/assessments", icon: FileCheck },
-      { label: "My Learning", href: "/admin/my-learning", icon: GraduationCap },
     ],
   },
   {
