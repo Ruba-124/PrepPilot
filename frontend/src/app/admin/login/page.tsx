@@ -68,7 +68,7 @@ export default function AdminLoginPage() {
         {/* Split Frame Container */}
         <div className="flex-1 bg-white rounded-3xl border-4 border-[#EADCB9] shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-2">
           {/* Left Side: Soft Orange Illustration Panel */}
-          <div className="bg-[#FFF7ED] p-6 sm:p-8 flex flex-col justify-between items-center text-center relative border-r border-[#FFEDD5]">
+          <div className="bg-[#FFF7ED] p-5 sm:p-8 flex flex-col justify-between items-center text-center relative border-b md:border-b-0 md:border-r border-[#FFEDD5]">
             <div className="w-full text-left shrink-0">
               <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-widest text-[#F97316] uppercase bg-white px-2.5 py-0.5 rounded-full border border-orange-200 shadow-xs">
                 <Shield className="w-3 h-3 text-[#F97316]" />

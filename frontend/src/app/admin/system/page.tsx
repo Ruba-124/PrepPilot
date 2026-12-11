@@ -41,21 +41,21 @@ export default function AdminSystemHealthPage() {
   ];
 
   return (
-    <div className="min-h-full p-4 sm:p-6 flex flex-col gap-6 font-sans max-w-4xl">
+    <div className="min-h-full px-4 sm:px-6 lg:px-10 py-6 md:py-8 max-w-4xl mx-auto w-full flex flex-col gap-6 font-sans">
       {/* Header */}
       <div className="shrink-0">
-        <h1 className="text-xl font-black text-gray-900">System Health</h1>
-        <p className="text-xs font-semibold text-gray-500 mt-0.5">
+        <h1 className="font-heading text-2xl font-bold text-slate-900">System Health</h1>
+        <p className="text-xs font-semibold text-slate-500 mt-0.5">
           Monitor the health and status of all platform services.
         </p>
       </div>
 
       {/* Services List */}
-      <div className="flex-1 min-h-0 overflow-y-auto bg-white rounded-2xl border border-gray-200/80 shadow-xs divide-y divide-gray-100">
+      <div className="flex-1 min-h-0 overflow-y-auto bg-white rounded-2xl border border-slate-200/80 shadow-xs divide-y divide-slate-100">
         {services.map((srv) => {
           const Icon = srv.icon;
           return (
-            <div key={srv.name} className="p-4 flex items-center justify-between hover:bg-gray-50/60 transition">
+            <div key={srv.name} className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/60 transition">
               <div className="flex items-center gap-3.5">
                 <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
                   <Icon className="w-4 h-4" />

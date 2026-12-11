@@ -60,7 +60,7 @@ export default function UserSignupPage() {
         {/* Framed Split Card Container */}
         <div className="flex-1 bg-white rounded-3xl border-4 border-[#EADCB9] shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-2">
           {/* Left Side: Compact Illustration Panel */}
-          <div className="bg-[#F0F5FF] p-6 sm:p-8 flex flex-col justify-between items-center text-center relative border-r border-[#E2ECFF]">
+          <div className="bg-[#F0F5FF] p-5 sm:p-8 flex flex-col justify-between items-center text-center relative border-b md:border-b-0 md:border-r border-[#E2ECFF]">
             <div className="w-full text-left shrink-0">
               <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-widest text-[#2563EB] uppercase bg-white px-2.5 py-0.5 rounded-full border border-blue-200 shadow-xs">
                 <Sparkles className="w-3 h-3 text-[#2563EB]" />
@@ -88,7 +88,7 @@ export default function UserSignupPage() {
           {/* Right Side: Compact Form Panel */}
           <div className="p-6 sm:p-8 bg-white flex flex-col justify-center">
             <div className="mb-3">
-              <h1 className="text-2xl sm:text-3xl font-black text-[#1E2544] tracking-tight whitespace-nowrap">
+              <h1 className="text-2xl sm:text-3xl font-black text-[#1E2544] tracking-tight">
                 Create Student Account
               </h1>
               <p className="text-xs font-semibold text-[#64748B] mt-0.5">

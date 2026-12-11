@@ -32,10 +32,10 @@ export default function AdminAssessmentsPage() {
   }, []);
 
   return (
-    <div className="min-h-full p-4 sm:p-6 flex flex-col gap-6 font-sans">
-      <div className="shrink-0 flex items-center justify-between">
+    <div className="min-h-full px-4 sm:px-6 lg:px-10 py-6 md:py-8 max-w-7xl mx-auto w-full flex flex-col gap-6 font-sans">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-black text-slate-900">
+          <h1 className="font-heading text-2xl font-bold text-slate-900">
             Assessments & Interviews
           </h1>
           <p className="text-xs font-semibold text-slate-500 mt-0.5">
@@ -45,9 +45,9 @@ export default function AdminAssessmentsPage() {
       </div>
 
       <div className="flex-1 min-h-0 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col justify-between">
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-x-auto overflow-y-auto">
           <table className="w-full text-left border-collapse font-sans text-xs">
-            <thead className="sticky top-0 bg-white z-10">
+            <thead className="sticky top-0 bg-white z-10 whitespace-nowrap">
               <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-black uppercase tracking-wider text-slate-500">
                 <th className="py-3 px-5">Candidate</th>
                 <th className="py-3 px-4">Role & Domain</th>

@@ -30,9 +30,12 @@ export default {
         },
       },
       fontFamily: {
-        sans: ["'Plus Jakarta Sans'", "'Inter'", "-apple-system", "sans-serif"],
+        sans: ["'Inter'", "'Plus Jakarta Sans'", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
+        heading: ["'Plus Jakarta Sans'", "'Inter'", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
       },
       boxShadow: {
+        card: "0 2px 10px -3px rgba(15, 23, 42, 0.06)",
+        cardHover: "0 10px 24px -6px rgba(15, 23, 42, 0.1)",
         warm: "0 8px 30px rgba(42, 50, 86, 0.08)",
         warmLg: "0 16px 40px rgba(42, 50, 86, 0.12)",
       },

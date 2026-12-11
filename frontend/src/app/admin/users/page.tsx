@@ -115,12 +115,12 @@ export default function AdminUsersPage() {
   });
 
   return (
-    <div className="min-h-full p-4 sm:p-6 flex flex-col gap-6 font-sans">
+    <div className="min-h-full px-4 sm:px-6 lg:px-10 py-6 md:py-8 max-w-7xl mx-auto w-full flex flex-col gap-6 font-sans">
       {/* Header */}
-      <div className="flex items-center justify-between shrink-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
         <div>
-          <h1 className="text-xl font-black text-gray-900">Users Directory</h1>
-          <p className="text-xs text-gray-500 mt-0.5">Manage registered candidates and platform administrators.</p>
+          <h1 className="font-heading text-2xl font-bold text-slate-900">Users Directory</h1>
+          <p className="text-xs text-slate-500 mt-0.5">Manage registered candidates and platform administrators.</p>
         </div>
 
         <button
@@ -128,7 +128,7 @@ export default function AdminUsersPage() {
             setModalError(null);
             setShowAddModal(true);
           }}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-sm transition"
+          className="bg-[#4F46E5] hover:bg-indigo-700 text-white px-4 py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition self-start sm:self-auto"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Add User</span>
@@ -136,19 +136,19 @@ export default function AdminUsersPage() {
       </div>
 
       {/* Filters Bar */}
-      <div className="bg-white rounded-2xl border border-gray-200/80 p-3 shadow-xs flex items-center justify-between gap-3 shrink-0">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-gray-400" />
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-3 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 shrink-0">
+        <div className="relative w-full md:w-80">
+          <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
           <input
             type="text"
             placeholder="Search by name or role..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-xl bg-gray-50 border border-gray-200/80 pl-9 pr-3 py-1.5 text-xs text-gray-900 placeholder-gray-400 focus:bg-white focus:border-blue-500 focus:outline-none transition"
+            className="w-full rounded-xl bg-slate-50 border border-slate-200/80 pl-9 pr-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-[#4F46E5] focus:outline-none transition"
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
@@ -175,7 +175,7 @@ export default function AdminUsersPage() {
       <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-x-auto">
         <div>
           <table className="w-full text-left text-xs">
-            <thead className="bg-gray-50/70 border-b border-gray-200/80 text-gray-500 font-extrabold uppercase tracking-wider sticky top-0 bg-white z-10">
+            <thead className="bg-gray-50/70 border-b border-gray-200/80 text-gray-500 font-extrabold uppercase tracking-wider sticky top-0 bg-white z-10 whitespace-nowrap">
               <tr>
                 <th className="py-3 px-5">Name</th>
                 <th className="py-3 px-5">Email / Account ID</th>

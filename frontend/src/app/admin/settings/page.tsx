@@ -165,18 +165,18 @@ export default function AdminSettingsPage() {
   }
 
   return (
-    <div className="min-h-full p-4 sm:p-6 flex flex-col gap-6 font-sans">
+    <div className="min-h-full px-4 sm:px-6 lg:px-10 py-6 md:py-8 max-w-7xl mx-auto w-full flex flex-col gap-6 font-sans">
       {/* Page Header */}
-      <div className="shrink-0 flex items-center justify-between">
+      <div className="shrink-0 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-black text-[#1E2544] tracking-tight">Platform Settings</h1>
+          <h1 className="font-heading text-2xl font-bold text-[#1E2544] tracking-tight">Platform Settings</h1>
           <p className="text-xs font-semibold text-slate-500 mt-0.5">
             Manage your platform configuration, access controls, and system preferences.
           </p>
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+        <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 self-start lg:self-auto">
           <button
             onClick={() => setActiveTab("general")}
             className={`flex items-center gap-1.5 px-3 py-1 text-xs font-extrabold rounded-lg transition ${
@@ -243,9 +243,9 @@ export default function AdminSettingsPage() {
       )}
 
       {/* Main 2-Column Console Viewport */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-3 gap-4 overflow-hidden">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Left Column: Form Sections (2 Cols width) */}
-        <div className="lg:col-span-2 overflow-y-auto space-y-4 pr-1">
+        <div className="lg:col-span-2 space-y-4 min-w-0">
           {/* Section 1: Platform Identity */}
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3">
             <div className="flex items-center gap-2.5 border-b border-slate-100 pb-2.5">

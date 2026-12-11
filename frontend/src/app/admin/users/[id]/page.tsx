@@ -126,18 +126,18 @@ export default function AdminUserDetailPage() {
   }
 
   return (
-    <div className="min-h-full p-4 sm:p-6 flex flex-col gap-6 font-sans">
+    <div className="min-h-full px-4 sm:px-6 lg:px-10 py-6 md:py-8 max-w-6xl mx-auto w-full flex flex-col gap-6 font-sans">
       {/* Top Breadcrumb & Actions */}
-      <div className="flex items-center justify-between shrink-0">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+        <div className="min-w-0">
           <Link
             href="/admin/users"
             className="text-xs font-bold text-slate-500 hover:text-indigo-600 transition flex items-center gap-1 mb-1"
           >
             ← Back to User Directory
           </Link>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-black text-slate-900">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-heading text-2xl font-bold text-slate-900">
               {user.fullName}
             </h1>
             <span
@@ -175,10 +175,10 @@ export default function AdminUserDetailPage() {
       </div>
 
       {/* Main Details Grid */}
-      <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 lg:grid-cols-3 gap-3 pr-1">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Profile Card */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-          <h2 className="font-serif text-lg font-medium text-slate-900 border-b border-slate-100 pb-3">
+          <h2 className="font-heading text-lg font-semibold text-slate-900 border-b border-slate-100 pb-3">
             Profile Information
           </h2>
           <div>

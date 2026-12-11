@@ -4,33 +4,38 @@
 
 html, body {
   min-height: 100vh;
-  background-color: #FEF9EF;
-  color: #1E2544;
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  overflow-x: clip;
+  background-color: #F8FAFC;
+  color: #0F172A;
+  font-family: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-::selection {
-  background-color: #FFB800;
-  color: #1E2544;
+h1, h2, h3, .font-heading {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-/* Custom Scrollbar Styling for Internal Controlled Scroll Containers & Document */
+::selection {
+  background-color: #E0E7FF;
+  color: #312E81;
+}
+
+/* Custom Scrollbar Styling */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(234, 220, 185, 0.3);
+  background: rgba(226, 232, 240, 0.45);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(42, 50, 86, 0.25);
+  background: rgba(100, 116, 139, 0.3);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(42, 50, 86, 0.4);
+  background: rgba(79, 70, 229, 0.45);
 }

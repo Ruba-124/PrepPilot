@@ -12,10 +12,10 @@ export default function AdminReportsPage() {
   }
 
   return (
-    <div className="min-h-full p-4 sm:p-6 flex flex-col gap-6 font-sans">
-      <div className="shrink-0 flex items-center justify-between">
+    <div className="min-h-full px-4 sm:px-6 lg:px-10 py-6 md:py-8 max-w-6xl mx-auto w-full flex flex-col gap-6 font-sans">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-black text-slate-900">
+          <h1 className="font-heading text-2xl font-bold text-slate-900">
             Reports & Exports
           </h1>
           <p className="text-xs font-semibold text-slate-500 mt-0.5">
@@ -24,7 +24,7 @@ export default function AdminReportsPage() {
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-3 pr-1">
+      <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* 1. USER REPORT */}
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs flex flex-col justify-between space-y-3">
           <div>

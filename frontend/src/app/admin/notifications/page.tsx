@@ -65,10 +65,10 @@ export default function AdminNotificationsPage() {
   }
 
   return (
-    <div className="min-h-full p-4 sm:p-6 flex flex-col gap-6 font-sans">
-      <div className="shrink-0 flex items-center justify-between">
+    <div className="min-h-full px-4 sm:px-6 lg:px-10 py-6 md:py-8 max-w-6xl mx-auto w-full flex flex-col gap-6 font-sans">
+      <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-black text-slate-900">
+          <h1 className="font-heading text-2xl font-bold text-slate-900">
             Admin Notifications Hub
           </h1>
           <p className="text-xs font-semibold text-slate-500 mt-0.5">
@@ -78,7 +78,7 @@ export default function AdminNotificationsPage() {
 
         <button
           onClick={() => setShowModal(true)}
-          className="rounded-xl bg-indigo-600 px-3 py-1.5 font-bold text-xs text-white hover:bg-indigo-700 transition shadow-xs flex items-center gap-1.5"
+          className="rounded-xl bg-[#4F46E5] px-4 py-2 font-bold text-xs text-white hover:bg-indigo-700 transition shadow-xs flex items-center justify-center gap-1.5 self-start sm:self-auto"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New Notification</span>

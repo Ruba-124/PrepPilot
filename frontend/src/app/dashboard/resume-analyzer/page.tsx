@@ -5,6 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseClient } from "@/lib/supabase";
 import StudentSidebar from "@/components/StudentSidebar";
+import {
+  PageHeader,
+  ScrollSection,
+  SmoothScrollShell,
+  StaggerGrid,
+  StaggerItem,
+} from "@/components/MotionPrimitives";
 import type { ResumeAnalysisRecord } from "@/lib/ats-analyzer";
 import type { ResumeSectionType, SectionRewriteVariation } from "@/lib/gemini";
 import {
@@ -549,7 +556,13 @@ export default function ResumeAnalyzerPage() {
     }
   }
 
-  const fullName = profile?.fullName || "Learner";
+  const rawFullName = profile?.fullName || "Learner";
+  const fullName = rawFullName
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(" ") || "Learner";
   const initials =
     fullName
       .split(" ")
@@ -576,108 +589,105 @@ export default function ResumeAnalyzerPage() {
     : [];
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] font-sans text-slate-900 flex flex-col md:flex-row">
-      {/* Shared Left Sidebar */}
-      <StudentSidebar
-        fullName={fullName}
-        targetRole={profile?.targetRole}
-        onSignOut={handleSignOut}
-      />
+    <SmoothScrollShell>
+      <div className="min-h-screen bg-[#F8FAFC] font-sans text-[#0F172A] flex flex-col lg:flex-row">
+        {/* Shared Left Sidebar */}
+        <StudentSidebar
+          fullName={fullName}
+          targetRole={profile?.targetRole}
+          onSignOut={handleSignOut}
+        />
 
-      {/* Main Content Container */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen bg-[#F8FAFC]">
-        {/* Top Header */}
-        <header className="h-14 bg-white border-b border-slate-200/90 px-4 sm:px-6 flex items-center justify-between shrink-0 sticky top-0 z-10 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-extrabold text-slate-700">
-            <FileSearch className="w-4 h-4 text-blue-600" />
-            <span>Resume Analyzer & Role ATS Checker</span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Link
-              href="/upload"
-              className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-3.5 py-1.5 text-xs font-extrabold shadow-sm transition flex items-center gap-1.5"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-white" />
-              <span className="hidden sm:inline">+ Start Mock Interview</span>
-              <span className="sm:hidden">Interview</span>
-            </Link>
-
-            <div className="flex items-center gap-2.5 border-l border-slate-200 pl-3">
-              <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-extrabold text-[11px] flex items-center justify-center shadow-xs">
-                {initials}
-              </div>
-              <div className="text-left hidden sm:block">
-                <p className="text-xs font-extrabold text-slate-900 leading-none">{fullName}</p>
-                <p className="text-[10px] font-semibold text-slate-400 mt-0.5">Learner</p>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        {/* Main Viewport */}
-        <main className="flex-1 p-4 sm:p-6 flex flex-col gap-6 max-w-7xl mx-auto w-full">
-          {/* Page Banner & View Switcher */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-widest text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
-                  ATS COMPATIBILITY ENGINE
-                </span>
-                <span className="text-[11px] font-bold text-slate-500">
-                  Hybrid Rule + Gemini AI Audit
-                </span>
-              </div>
-              <h1 className="text-2xl font-black text-slate-900 mt-1">
-                Resume Analyzer & Role ATS Score
-              </h1>
-              <p className="text-xs font-semibold text-slate-500 mt-0.5">
-                Benchmark your PDF or DOCX resume against target engineering roles or exact job postings.
-              </p>
+        {/* Main Content Container */}
+        <div className="flex-1 flex flex-col min-w-0 min-h-screen bg-[#F8FAFC]">
+          {/* Top Header */}
+          <header className="hidden lg:flex h-16 bg-white/80 backdrop-blur-md border-b border-slate-200/80 px-6 lg:px-10 items-center justify-between shrink-0 sticky top-0 z-10">
+            <div className="flex items-center gap-2.5 text-xs font-semibold text-slate-700">
+              <FileSearch className="w-4 h-4 text-[#4F46E5]" />
+              <span>Resume Analyzer &amp; Role ATS Checker</span>
             </div>
 
-            {/* Tab Switcher */}
-            <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200/80 self-start sm:self-auto shrink-0">
-              <button
-                type="button"
-                onClick={() => setActiveTab("analyzer")}
-                className={`px-4 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 ${
-                  activeTab === "analyzer"
-                    ? "bg-white text-blue-700 shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
+            <div className="flex items-center gap-3">
+              <Link
+                href="/upload"
+                className="rounded-xl bg-gradient-to-r from-[#4F46E5] to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white px-3.5 py-2 text-xs font-semibold shadow-card transition flex items-center gap-1.5"
               >
-                <Target className="w-4 h-4" />
-                <span>Analyzer & Report</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("history")}
-                className={`px-4 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 ${
-                  activeTab === "history"
-                    ? "bg-white text-blue-700 shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <History className="w-4 h-4" />
-                <span>History ({history.length})</span>
-              </button>
+                <Sparkles className="w-3.5 h-3.5 text-white" />
+                <span className="hidden sm:inline">+ Start Mock Interview</span>
+                <span className="sm:hidden">Interview</span>
+              </Link>
+
+              <div className="flex items-center gap-2.5 border-l border-slate-200 pl-3">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#4F46E5] to-violet-600 text-white font-bold text-[11px] flex items-center justify-center shadow-xs">
+                  {initials}
+                </div>
+                <div className="text-left hidden sm:block">
+                  <p className="text-xs font-semibold text-slate-900 leading-none capitalize">{fullName}</p>
+                  <p className="text-[10px] font-medium text-slate-400 mt-0.5">Learner</p>
+                </div>
+              </div>
             </div>
-          </div>
+          </header>
+
+          {/* Main Viewport */}
+          <main className="flex-1 px-4 sm:px-6 lg:px-10 py-6 md:py-10 flex flex-col gap-8 md:gap-12 max-w-7xl mx-auto w-full min-w-0">
+            {/* Page Banner & View Switcher */}
+            <PageHeader
+              badge={
+                <>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#4F46E5] bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200">
+                    ATS COMPATIBILITY ENGINE
+                  </span>
+                  <span className="text-[11px] font-medium text-slate-500">
+                    Hybrid Rule + Gemini AI Audit
+                  </span>
+                </>
+              }
+              title="Resume Analyzer & Role ATS Score"
+              subtitle="Benchmark your PDF or DOCX resume against target engineering roles or exact job postings."
+              rightSlot={
+                <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200/80 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("analyzer")}
+                    className={`px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${
+                      activeTab === "analyzer"
+                        ? "bg-white text-[#4F46E5] shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <Target className="w-4 h-4" />
+                    <span>Analyzer &amp; Report</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("history")}
+                    className={`px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${
+                      activeTab === "history"
+                        ? "bg-white text-[#4F46E5] shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <History className="w-4 h-4" />
+                    <span>History ({history.length})</span>
+                  </button>
+                </div>
+              }
+            />
 
           {/* ANALYZER & REPORT TAB */}
           {activeTab === "analyzer" && (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            <ScrollSection immediate className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
               {/* LEFT: INPUT PANEL + COMPACT HISTORY LIST (4 cols on XL) */}
-              <div className="xl:col-span-4 space-y-5">
+              <div className="xl:col-span-4 space-y-6 min-w-0">
                 <form
                   onSubmit={handleAnalyzeSubmit}
-                  className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4"
+                  className="bg-white rounded-2xl border border-slate-200 p-6 md:p-7 shadow-card space-y-4"
                 >
                   <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                      <Upload className="w-4 h-4 text-blue-600" />
-                      <span>1. Resume & Role Target</span>
+                    <h2 className="font-heading text-base md:text-lg font-semibold text-slate-900 flex items-center gap-2">
+                      <Upload className="w-4 h-4 text-[#4F46E5]" />
+                      <span>1. Resume &amp; Role Target</span>
                     </h2>
                     <span className="text-[10px] font-bold text-slate-400">PDF / DOCX · Max 5MB</span>
                   </div>
@@ -886,7 +896,7 @@ export default function ResumeAnalyzerPage() {
                   <button
                     type="submit"
                     disabled={analyzing}
-                    className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white py-2.5 px-4 text-xs font-black shadow-sm transition flex items-center justify-center gap-2 disabled:opacity-60"
+                    className="w-full rounded-xl bg-gradient-to-r from-[#4F46E5] to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white py-3 px-4 text-xs font-semibold shadow-card transition flex items-center justify-center gap-2 disabled:opacity-60"
                   >
                     {analyzing ? (
                       <>
@@ -934,7 +944,7 @@ export default function ResumeAnalyzerPage() {
                 </form>
 
                 {/* Recent History Sidebar Widget (Quick Access on Desktop) */}
-                <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs space-y-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-card space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                       <History className="w-3.5 h-3.5 text-blue-600" />
@@ -997,14 +1007,14 @@ export default function ResumeAnalyzerPage() {
               </div>
 
               {/* RIGHT: ANALYSIS REPORT VIEW (8 cols on XL) */}
-              <div className="xl:col-span-8 space-y-5">
+              <div className="xl:col-span-8 space-y-6 min-w-0">
                 {!activeReport ? (
-                  <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 sm:p-14 text-center flex flex-col items-center justify-center gap-4">
-                    <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center">
+                  <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 sm:p-14 text-center flex flex-col items-center justify-center gap-4 shadow-card">
+                    <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-[#4F46E5] border border-indigo-100 flex items-center justify-center">
                       <FileSearch className="w-7 h-7" />
                     </div>
                     <div className="max-w-md space-y-1.5">
-                      <h2 className="text-base font-black text-slate-900">
+                      <h2 className="font-heading text-xl font-semibold text-slate-900">
                         Upload Your Resume to Generate a Role ATS Report
                       </h2>
                       <p className="text-xs font-medium text-slate-500 leading-relaxed">
@@ -1062,7 +1072,8 @@ export default function ResumeAnalyzerPage() {
                     )}
 
                     {/* 1. HERO ATS SCORE CARD */}
-                    <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-center gap-6">
+                    <ScrollSection immediate>
+                      <div className="bg-white rounded-2xl border border-slate-200 p-6 md:p-7 shadow-card hover:shadow-cardHover transition-shadow flex flex-col sm:flex-row items-center gap-6">
                       {/* Circular Progress Gauge */}
                       <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
                         <svg className="w-32 h-32 -rotate-90" viewBox="0 0 120 120">
@@ -1137,9 +1148,11 @@ export default function ResumeAnalyzerPage() {
                         </div>
                       </div>
                     </div>
+                    </ScrollSection>
 
                     {/* 2. SCORE BREAKDOWN BARS */}
-                    <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
+                    <ScrollSection>
+                      <div className="bg-white rounded-2xl border border-slate-200 p-6 md:p-7 shadow-card hover:shadow-cardHover transition-shadow space-y-4">
                       <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                         <Layers className="w-4 h-4 text-blue-600" />
                         Category Score Breakdown
@@ -1176,10 +1189,12 @@ export default function ResumeAnalyzerPage() {
                         })}
                       </div>
                     </div>
+                    </ScrollSection>
 
                     {/* 3. STRENGTHS & WEAKNESSES (2-COLUMN GRID) */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="bg-white rounded-2xl border border-emerald-200/80 p-5 shadow-xs space-y-3">
+                    <ScrollSection>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+                        <div className="bg-white rounded-2xl border border-emerald-200/80 p-6 md:p-7 shadow-card h-full flex flex-col justify-between space-y-3">
                         <h3 className="text-xs font-black uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
                           <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                           Role Strengths ({activeReport.strengths.length})
@@ -1201,7 +1216,7 @@ export default function ResumeAnalyzerPage() {
                         )}
                       </div>
 
-                      <div className="bg-white rounded-2xl border border-amber-200/80 p-5 shadow-xs space-y-3">
+                      <div className="bg-white rounded-2xl border border-amber-200/80 p-6 md:p-7 shadow-card h-full flex flex-col justify-between space-y-3">
                         <h3 className="text-xs font-black uppercase tracking-wider text-rose-700 flex items-center gap-1.5">
                           <AlertTriangle className="w-4 h-4 text-amber-600" />
                           Weaknesses & Role Gaps ({activeReport.weaknesses.length})
@@ -1223,9 +1238,11 @@ export default function ResumeAnalyzerPage() {
                         )}
                       </div>
                     </div>
+                    </ScrollSection>
 
                     {/* 4. KEYWORD GAP COMPARISON */}
-                    <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
+                    <ScrollSection>
+                      <div className="bg-white rounded-2xl border border-slate-200 p-6 md:p-7 shadow-card hover:shadow-cardHover transition-shadow space-y-4">
                       <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                         <Search className="w-4 h-4 text-blue-600" />
                         Keyword Gap Comparison
@@ -1276,9 +1293,11 @@ export default function ResumeAnalyzerPage() {
                         </div>
                       </div>
                     </div>
+                    </ScrollSection>
 
                     {/* 5. SECTION-BY-SECTION IMPROVEMENT SUGGESTIONS */}
-                    <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
+                    <ScrollSection>
+                      <div className="bg-white rounded-2xl border border-slate-200 p-6 md:p-7 shadow-card space-y-4">
                       <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                         <FileText className="w-4 h-4 text-indigo-600" />
                         Section-by-Section Improvement Suggestions
@@ -1289,11 +1308,11 @@ export default function ResumeAnalyzerPage() {
                           No section rewrite suggestions generated.
                         </p>
                       ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <StaggerGrid className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
                           {activeReport.improvement_suggestions.map((item, idx) => (
+                            <StaggerItem key={idx} className="h-full">
                             <div
-                              key={idx}
-                              className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 space-y-2.5 flex flex-col justify-between"
+                              className="h-full rounded-2xl border border-slate-200 bg-slate-50/60 p-5 space-y-2.5 flex flex-col justify-between"
                             >
                               <div className="space-y-2">
                                 <div className="flex items-center justify-between gap-2">
@@ -1363,16 +1382,19 @@ export default function ResumeAnalyzerPage() {
                                 </div>
                               )}
                             </div>
+                            </StaggerItem>
                           ))}
-                        </div>
+                        </StaggerGrid>
                       )}
                     </div>
+                    </ScrollSection>
 
                     {/* 5B. INTERACTIVE AI RESUME SECTION IMPROVER */}
+                    <ScrollSection>
                     <div
                       id="ai-section-improver"
                       ref={sectionImproverRef}
-                      className="bg-white rounded-2xl border border-indigo-200/90 p-5 sm:p-6 shadow-xs space-y-5"
+                      className="bg-white rounded-2xl border border-indigo-200/90 p-6 md:p-7 shadow-card space-y-5"
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
                         <div className="space-y-1">
@@ -1613,15 +1635,16 @@ export default function ResumeAnalyzerPage() {
                         </div>
                       )}
                     </div>
+                    </ScrollSection>
                   </>
                 )}
               </div>
-            </div>
+            </ScrollSection>
           )}
 
           {/* ANALYSIS HISTORY TAB */}
           {activeTab === "history" && (
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
+            <ScrollSection immediate className="bg-white rounded-2xl border border-slate-200 p-6 md:p-7 shadow-card space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div>
                   <h2 className="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
@@ -1725,10 +1748,11 @@ export default function ResumeAnalyzerPage() {
                   })}
                 </div>
               )}
-            </div>
+            </ScrollSection>
           )}
         </main>
       </div>
     </div>
+    </SmoothScrollShell>
   );
 }
