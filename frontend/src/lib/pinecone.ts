@@ -70,7 +70,9 @@ function buildDeterministicVector(text: string, dimension = 1024): number[] {
 }
 
 let pineconeClient: Pinecone | null = null;
-let cachedDimension: number | null = null;
+let cachedDimension: number | null = process.env.PINECONE_INDEX_DIM
+  ? Number(process.env.PINECONE_INDEX_DIM) || null
+  : null;
 
 export function getPineconeClient(): Pinecone | null {
   const apiKey = process.env.PINECONE_API_KEY;
@@ -288,9 +290,8 @@ export async function indexResumeChunks(params: {
 
   console.log(`[Pinecone] Generated ${rawChunks.length} chunks for candidate ${userId}. Embedding with Gemini...`);
 
-  // Ensure index & retrieve target dimension (e.g. 1024 or 768)
-  await ensurePineconeIndex();
-  const dimension = await getEffectiveDimension();
+  // Ensure index & retrieve target dimension (fast no-op once cached)
+  const [, dimension] = await Promise.all([ensurePineconeIndex(), getEffectiveDimension()]);
 
   // Generate embeddings for all chunks via Gemini (fallback to deterministic local vectors if credits/quota fail)
   const textsToEmbed = rawChunks.map((c) => c.text);
@@ -389,14 +390,21 @@ export async function queryResumeContext(params: {
 }): Promise<RetrievedChunk[]> {
   const { userId, query, topK = 5 } = params;
 
-  // Resolve target index dimension and generate query embedding via Gemini (or deterministic local vector)
-  let dimension = 1024;
+  // Resolve target index dimension and generate query embedding concurrently when dimension already cached or defaulted
+  let dimension = cachedDimension || 1024;
   let queryEmbedding: number[] = [];
   let usedGeminiEmbedding = false;
 
   try {
-    dimension = await getEffectiveDimension();
-    queryEmbedding = await generateEmbedding(query, dimension);
+    const [resolvedDim, initialEmbedding] = await Promise.all([
+      getEffectiveDimension(),
+      generateEmbedding(query, dimension),
+    ]);
+    dimension = resolvedDim;
+    queryEmbedding =
+      resolvedDim === initialEmbedding.length
+        ? initialEmbedding
+        : await generateEmbedding(query, resolvedDim);
     usedGeminiEmbedding = Array.isArray(queryEmbedding) && queryEmbedding.length > 0;
   } catch (err) {
     console.warn(

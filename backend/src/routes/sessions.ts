@@ -32,25 +32,24 @@ sessionsRouter.post("/", async (req, res) => {
     let resumeChunks: string[] = [];
     let resumeText: string | undefined;
 
-    if (useResume) {
-      console.log(`[Sessions] Querying Pinecone vector store for candidate resume context (${role})...`);
-      const retrieved = await queryResumeContext({
-        userId,
-        query: `${role} ${domain || ""} key projects technologies architecture accomplishments technical challenges`,
-        topK: 6,
-      });
+    const [retrieved, profile, session] = await Promise.all([
+      useResume
+        ? queryResumeContext({
+            userId,
+            query: `${role} ${domain || ""} key projects technologies architecture accomplishments technical challenges`,
+            topK: 5,
+          })
+        : Promise.resolve([]),
+      useResume ? storage.getProfile(userId) : Promise.resolve(null),
+      storage.createSession({ userId, role, domain }),
+    ]);
 
-      if (retrieved.length > 0) {
-        resumeChunks = retrieved.map((r) => r.text);
-        console.log(`[Sessions] Retrieved ${retrieved.length} relevant resume chunks from Pinecone vectors.`);
-      } else {
-        const profile = await storage.getProfile(userId);
-        resumeText = profile?.resume_text || undefined;
-      }
+    if (retrieved.length > 0) {
+      resumeChunks = retrieved.map((r) => r.text);
+      console.log(`[Sessions] Retrieved ${retrieved.length} relevant resume chunks from Pinecone vectors.`);
+    } else if (profile?.resume_text) {
+      resumeText = profile.resume_text;
     }
-
-    // Create session record in storage
-    const session = await storage.createSession({ userId, role, domain });
 
     // Generate questions with Google Gemini
     const generated = await generateQuestions({

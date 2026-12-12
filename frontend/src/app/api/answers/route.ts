@@ -25,12 +25,16 @@ export async function POST(req: NextRequest) {
 
     const { questionId, sessionId, answerText } = parseResult.data;
 
-    const question = await storage.getQuestion(questionId);
+    // Fetch question and session concurrently to save a sequential DB round-trip
+    const [question, session] = await Promise.all([
+      storage.getQuestion(questionId),
+      storage.getSession(sessionId),
+    ]);
+
     if (!question) {
       return NextResponse.json({ error: "Question not found" }, { status: 404 });
     }
 
-    const session = await storage.getSession(sessionId);
     if (!session) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }

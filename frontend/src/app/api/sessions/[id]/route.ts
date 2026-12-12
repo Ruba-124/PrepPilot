@@ -13,7 +13,11 @@ export async function GET(
     }
 
     const { id } = params;
-    const session = await storage.getSession(id);
+    const [session, questions, answers] = await Promise.all([
+      storage.getSession(id),
+      storage.getQuestions(id),
+      storage.getAnswers(id),
+    ]);
     if (!session) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
@@ -21,9 +25,6 @@ export async function GET(
     if (session.user_id !== authenticated.id && authenticated.role !== "admin") {
       return NextResponse.json({ error: "Forbidden." }, { status: 403 });
     }
-
-    const questions = await storage.getQuestions(id);
-    const answers = await storage.getAnswers(id);
 
     const questionsWithAnswers = questions.map((q) => ({
       ...q,

@@ -25,10 +25,33 @@ export interface AnswerEvaluation {
   followUpTip?: string;
 }
 
-const DEFAULT_MODEL = process.env.GEMINI_FAST_MODEL || "gemini-3-flash-preview";
-const SECONDARY_FAST_MODEL = "gemini-3.5-flash-lite";
-const QUALITY_FALLBACK_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash";
+const DEFAULT_MODEL = process.env.GEMINI_FAST_MODEL || "gemini-3.5-flash-lite";
+const SECONDARY_FAST_MODEL = "gemini-3.1-flash-lite";
+const ENV_MODEL = process.env.GEMINI_MODEL;
+const QUALITY_FALLBACK_MODEL =
+  ENV_MODEL && !/^(gemini-3-flash-preview|gemini-3\.5-flash|gemini-3\.8-flash)$/i.test(ENV_MODEL)
+    ? ENV_MODEL
+    : "gemini-3.1-flash-lite-preview";
 const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001";
+
+const QUESTION_GEN_SCHEMA: Schema = {
+  type: Type.ARRAY,
+  items: {
+    type: Type.OBJECT,
+    properties: {
+      prompt: { type: Type.STRING },
+      category: {
+        type: Type.STRING,
+        enum: ["technical", "system-design", "behavioral", "resume-deep-dive", "role-specific"],
+      },
+      difficulty: { type: Type.STRING, enum: ["entry", "mid", "senior"] },
+      tailoredFromResume: { type: Type.BOOLEAN },
+      resumeContextSnippet: { type: Type.STRING },
+      rubricCriteria: { type: Type.ARRAY, items: { type: Type.STRING } },
+    },
+    required: ["prompt", "category", "difficulty", "tailoredFromResume", "rubricCriteria"],
+  },
+};
 
 const ANSWER_EVAL_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -79,10 +102,14 @@ async function generateFastJsonContent(
     timeoutMs = 15000,
   } = params;
 
-  const candidates: Array<{ model: string; useMinimalThinking: boolean; timeout: number }> = [
-    { model: DEFAULT_MODEL, useMinimalThinking: true, timeout: timeoutMs },
-    { model: SECONDARY_FAST_MODEL, useMinimalThinking: false, timeout: timeoutMs },
-    { model: QUALITY_FALLBACK_MODEL, useMinimalThinking: true, timeout: Math.max(timeoutMs, 22000) },
+  const candidates: Array<{ model: string; thinkingLevel: ThinkingLevel; timeout: number }> = [
+    { model: DEFAULT_MODEL, thinkingLevel: ThinkingLevel.MINIMAL, timeout: timeoutMs },
+    { model: SECONDARY_FAST_MODEL, thinkingLevel: ThinkingLevel.MINIMAL, timeout: timeoutMs },
+    {
+      model: QUALITY_FALLBACK_MODEL,
+      thinkingLevel: ThinkingLevel.MINIMAL,
+      timeout: Math.max(timeoutMs, 12000),
+    },
   ];
 
   let lastError: unknown;
@@ -92,12 +119,10 @@ async function generateFastJsonContent(
         systemInstruction,
         responseMimeType: "application/json",
         temperature,
+        thinkingConfig: { thinkingLevel: candidate.thinkingLevel },
       };
       if (responseSchema) config.responseSchema = responseSchema;
       if (maxOutputTokens) config.maxOutputTokens = maxOutputTokens;
-      if (candidate.useMinimalThinking) {
-        config.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
-      }
 
       return await callWithTimeout(
         ai.models.generateContent({
@@ -126,6 +151,9 @@ async function generateFastJsonContent(
   throw lastError;
 }
 
+let cachedGeminiClient: GoogleGenAI | null = null;
+let cachedGeminiApiKey: string | null = null;
+
 export function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -133,7 +161,11 @@ export function getGeminiClient(): GoogleGenAI {
       "Missing GEMINI_API_KEY in environment. Please add your GEMINI_API_KEY to backend/.env."
     );
   }
-  return new GoogleGenAI({ apiKey });
+  if (!cachedGeminiClient || cachedGeminiApiKey !== apiKey) {
+    cachedGeminiClient = new GoogleGenAI({ apiKey });
+    cachedGeminiApiKey = apiKey;
+  }
+  return cachedGeminiClient;
 }
 
 function isRecoverableGeminiError(err: unknown): boolean {
@@ -403,40 +435,23 @@ export async function generateQuestions(params: {
     return buildFallbackQuestions(params);
   }
 
-  const systemInstruction = `You are a Principal Hiring Manager and Elite Technical Interview Coach at a top technology firm.
-Your task is to craft high-yield, realistic mock interview questions.
-Rules:
-1. Ground the interview in the candidate's actual resume experience whenever resume context is provided.
-2. If resume context or chunks are provided, generate questions that directly probe their past projects, architectural decisions, metrics, and technologies.
-3. Mix behavioral, deep technical, system-design, and resume-deep-dive questions appropriately for the candidate's target role.
-4. Return strictly valid JSON formatted as an array of objects conforming to:
-[
-  {
-    "prompt": "Clear, engaging interview question",
-    "category": "technical" | "system-design" | "behavioral" | "resume-deep-dive" | "role-specific",
-    "difficulty": "entry" | "mid" | "senior",
-    "tailoredFromResume": boolean,
-    "resumeContextSnippet": "The exact bullet point, skill, or project from their resume this is based on (or null if general)",
-    "rubricCriteria": ["Criterion 1", "Criterion 2", "Criterion 3"]
-  }
-]
-Do NOT wrap output in markdown code blocks or add explanatory conversational text. Output pure JSON only.`;
+  const systemInstruction = `Senior Technical Interviewer crafting realistic interview questions.
+Ground questions in resume excerpts when provided (projects, metrics, architecture); otherwise cover core technical, behavioral, and role-specific topics.
+Keep each prompt clear and concise with 3 crisp rubricCriteria.`;
 
   const contextBlocks: string[] = [
-    `Target Role: ${role}`,
-    domain ? `Specialization/Domain: ${domain}` : "",
-    `Target Difficulty: ${difficulty}`,
-    `Number of questions to generate: ${count}`,
+    `Role: ${role}`,
+    domain ? `Focus: ${domain}` : "",
+    `Difficulty: ${difficulty}`,
+    `Count: ${count}`,
   ].filter(Boolean);
 
   if (resumeChunks.length > 0) {
     contextBlocks.push(
-      `Candidate Resume Context (Retrieved via Pinecone Vector Database Semantic Search):\n${resumeChunks
-        .map((c, i) => `[Resume Excerpt ${i + 1}]:\n${c}`)
-        .join("\n\n")}`
+      `Resume Excerpts:\n${resumeChunks.map((c, i) => `[${i + 1}] ${c}`).join("\n")}`
     );
   } else if (resumeText) {
-    contextBlocks.push(`Candidate Resume Summary:\n${resumeText.slice(0, 5000)}`);
+    contextBlocks.push(`Resume Summary:\n${resumeText.slice(0, 3200)}`);
   }
 
   const userPrompt = contextBlocks.join("\n\n");
@@ -445,9 +460,10 @@ Do NOT wrap output in markdown code blocks or add explanatory conversational tex
     const response = await generateFastJsonContent(ai, {
       contents: userPrompt,
       systemInstruction,
-      temperature: 0.6,
-      maxOutputTokens: 1600,
-      timeoutMs: 14000,
+      responseSchema: QUESTION_GEN_SCHEMA,
+      temperature: 0.5,
+      maxOutputTokens: Math.min(1800, 260 * count + 150),
+      timeoutMs: 10000,
     });
 
     const rawText = response.text?.trim() || "[]";
@@ -497,16 +513,15 @@ export async function evaluateAnswer(params: {
     return buildFallbackAnswerEvaluation(params);
   }
 
-  const systemInstruction = `You are a rigorous Senior Technical Interviewer evaluating a candidate's response in real time.
-Score 0-100 honestly (90-100 exceptional with STAR + metrics, 75-89 strong, 60-74 adequate, <60 weak).
-Be concise and specific: return 2 short strengths, 2 short weaknesses, a 2-sentence coaching feedback summary, a 2-sentence modelAnswerSnippet, and 1 crisp followUpTip.`;
+  const systemInstruction = `Senior Technical Interviewer evaluating a candidate response.
+Score 0-100 honestly (90-100 STAR+metrics, 75-89 strong, 60-74 adequate, <60 weak).
+Return 2 concise strengths, 2 concise weaknesses, 2-sentence feedback, 1-2 sentence modelAnswerSnippet, and 1 crisp followUpTip.`;
 
   const userContent = [
-    `Target Role: ${role}`,
-    category ? `Category: ${category}` : "",
-    rubricCriteria.length > 0 ? `Key Rubric Points: ${rubricCriteria.join(" | ")}` : "",
-    `Question: "${question}"`,
-    `Candidate Answer: "${answer}"`,
+    `Role: ${role}${category ? ` | Category: ${category}` : ""}`,
+    rubricCriteria.length > 0 ? `Rubric: ${rubricCriteria.slice(0, 4).join(" | ")}` : "",
+    `Q: ${question}`,
+    `A: ${answer}`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -517,8 +532,8 @@ Be concise and specific: return 2 short strengths, 2 short weaknesses, a 2-sente
       systemInstruction,
       responseSchema: ANSWER_EVAL_SCHEMA,
       temperature: 0.2,
-      maxOutputTokens: 550,
-      timeoutMs: 10000,
+      maxOutputTokens: 420,
+      timeoutMs: 8000,
     });
 
     const rawText = response.text?.trim() || "{}";
@@ -821,7 +836,7 @@ Critical Rules:
 - Deterministic Formatting Score: ${ruleSignals.formattingScore}/100
 - Role Keywords Found (${ruleSignals.keywordMatchPercent}% match): ${ruleSignals.foundKeywords.join(", ") || "None"}
 - Role Keywords Missing: ${ruleSignals.missingKeywords.join(", ") || "None"}`,
-    `CANDIDATE RESUME TEXT:\n${resumeText.slice(0, 14000)}`,
+    `CANDIDATE RESUME TEXT:\n${resumeText.slice(0, 9000)}`,
   ].join("\n\n");
 
   try {
@@ -830,7 +845,8 @@ Critical Rules:
       systemInstruction,
       responseSchema: ATS_RESPONSE_SCHEMA,
       temperature: 0.2,
-      timeoutMs: 18000,
+      maxOutputTokens: 1600,
+      timeoutMs: 12000,
     });
 
     const rawText = response.text?.trim();
@@ -1052,8 +1068,9 @@ CRITICAL HONESTY & QUALITY RULES (MUST OBEY):
       contents: promptContent,
       systemInstruction,
       responseSchema: SECTION_REWRITE_RESPONSE_SCHEMA,
-      temperature: 0.35,
-      timeoutMs: 14000,
+      temperature: 0.3,
+      maxOutputTokens: 700,
+      timeoutMs: 10000,
     });
 
     const rawText = response.text?.trim();

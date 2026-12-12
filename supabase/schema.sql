@@ -41,17 +41,24 @@ create index if not exists programs_category_idx on public.programs (category);
 create index if not exists programs_difficulty_idx on public.programs (difficulty_level);
 
 -- ------------------------------------------------------------------------------
--- 3. LEARNING PATHS TABLE (Roadmaps belonging to a programme)
+-- 3. LEARNING PATHS TABLE (Role-Based Roadmaps & Programme Tracks)
 -- ------------------------------------------------------------------------------
 create table if not exists public.learning_paths (
   id uuid primary key default gen_random_uuid(),
-  program_id uuid not null references public.programs (id) on delete cascade,
+  program_id uuid references public.programs (id) on delete cascade,
+  slug text unique,
+  role_title text,
   title text not null,
+  tagline text,
+  overview text,
   description text,
   domain text,
   difficulty_level text not null default 'Intermediate' 
-    check (difficulty_level in ('Foundational', 'Intermediate', 'Advanced', 'All Levels')),
+    check (difficulty_level in ('Beginner', 'Intermediate', 'Advanced', 'Foundational', 'All Levels')),
+  estimated_duration text default '12 Weeks',
   duration text default '4 Weeks',
+  tech_stack jsonb not null default '[]'::jsonb,
+  how_to_achieve_steps jsonb not null default '[]'::jsonb,
   status text not null default 'active' check (status in ('active', 'inactive', 'draft')),
   display_order integer not null default 0,
   created_at timestamptz not null default now(),
@@ -59,11 +66,12 @@ create table if not exists public.learning_paths (
 );
 
 create index if not exists learning_paths_program_id_idx on public.learning_paths (program_id);
+create index if not exists learning_paths_slug_idx on public.learning_paths (slug);
 create index if not exists learning_paths_status_idx on public.learning_paths (status);
 create index if not exists learning_paths_display_order_idx on public.learning_paths (display_order);
 
 -- ------------------------------------------------------------------------------
--- 4. LEARNING MODULES TABLE (Granular modules belonging to a learning path)
+-- 4. LEARNING MODULES & ROADMAP SYLLABUS MODULES TABLES
 -- ------------------------------------------------------------------------------
 create table if not exists public.learning_modules (
   id uuid primary key default gen_random_uuid(),
@@ -81,6 +89,25 @@ create table if not exists public.learning_modules (
 
 create index if not exists learning_modules_learning_path_id_idx on public.learning_modules (learning_path_id);
 create index if not exists learning_modules_display_order_idx on public.learning_modules (display_order);
+
+-- Phase-ordered Role Roadmap Syllabus Modules
+create table if not exists public.roadmap_modules (
+  id uuid primary key default gen_random_uuid(),
+  learning_path_id uuid not null references public.learning_paths (id) on delete cascade,
+  phase_number integer not null default 1 check (phase_number >= 1),
+  title text not null,
+  description text,
+  syllabus_topics jsonb not null default '[]'::jsonb,
+  tech_tools jsonb not null default '[]'::jsonb,
+  mini_project text,
+  estimated_weeks text not null default '2 Weeks',
+  display_order integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists roadmap_modules_path_order_idx on public.roadmap_modules (learning_path_id, display_order);
+create index if not exists roadmap_modules_path_phase_idx on public.roadmap_modules (learning_path_id, phase_number);
 
 -- ------------------------------------------------------------------------------
 -- 5. PROGRAM ENROLLMENTS TABLE (Candidate enrolled in a programme)
@@ -115,6 +142,23 @@ create table if not exists public.module_progress (
 create index if not exists module_progress_user_id_idx on public.module_progress (user_id);
 create index if not exists module_progress_module_id_idx on public.module_progress (module_id);
 create index if not exists module_progress_status_idx on public.module_progress (status);
+
+-- Student Roadmap Progress (Tracks completion per role roadmap module)
+create table if not exists public.student_roadmap_progress (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  learning_path_id uuid not null references public.learning_paths (id) on delete cascade,
+  module_id uuid not null references public.roadmap_modules (id) on delete cascade,
+  is_completed boolean not null default false,
+  completed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, module_id)
+);
+
+create index if not exists student_roadmap_progress_user_path_idx on public.student_roadmap_progress (user_id, learning_path_id);
+create index if not exists student_roadmap_progress_module_idx on public.student_roadmap_progress (module_id);
+create index if not exists student_roadmap_progress_completed_idx on public.student_roadmap_progress (user_id, is_completed);
 
 -- ------------------------------------------------------------------------------
 -- 7. SESSIONS TABLE (Mock interview sessions)
@@ -255,7 +299,9 @@ alter table public.programs enable row level security;
 alter table public.program_enrollments enable row level security;
 alter table public.learning_paths enable row level security;
 alter table public.learning_modules enable row level security;
+alter table public.roadmap_modules enable row level security;
 alter table public.module_progress enable row level security;
+alter table public.student_roadmap_progress enable row level security;
 alter table public.sessions enable row level security;
 alter table public.questions enable row level security;
 alter table public.answers enable row level security;
@@ -302,15 +348,28 @@ create policy "programs: read active" on public.programs
 create policy "programs: admin write" on public.programs
   for all using (public.is_admin()) with check (public.is_admin());
 
--- Learning Paths: Active read (only if parent programme is active), Admin write
+-- Learning Paths: Active read (standalone roadmaps OR active parent programme), Admin write
 create policy "learning_paths: read active" on public.learning_paths
   for select using (
-    (status = 'active' and exists (
-      select 1 from public.programs p where p.id = program_id and p.status = 'active'
+    (status = 'active' and (
+      program_id is null or exists (
+        select 1 from public.programs p where p.id = program_id and p.status = 'active'
+      )
     )) or public.is_admin()
   );
 
 create policy "learning_paths: admin write" on public.learning_paths
+  for all using (public.is_admin()) with check (public.is_admin());
+
+-- Roadmap Syllabus Modules: Read if parent learning path is active, Admin write
+create policy "roadmap_modules: read active" on public.roadmap_modules
+  for select using (exists (
+    select 1 from public.learning_paths lp
+    where lp.id = learning_path_id
+      and (lp.status = 'active' or public.is_admin())
+  ));
+
+create policy "roadmap_modules: admin write" on public.roadmap_modules
   for all using (public.is_admin()) with check (public.is_admin());
 
 -- Learning Modules: Read if path and parent programme are active, Admin write
@@ -355,6 +414,19 @@ create policy "module_progress: student and admin access" on public.module_progr
       where lm.id = module_id and pe.user_id = auth.uid()
     )) or public.is_admin()
   );
+
+-- Student Roadmap Progress: Strict owner read/write for their own records, Admin read oversight
+create policy "student_roadmap_progress: owner or admin select" on public.student_roadmap_progress
+  for select to authenticated using (auth.uid() = user_id or public.is_admin());
+
+create policy "student_roadmap_progress: owner insert" on public.student_roadmap_progress
+  for insert to authenticated with check (auth.uid() = user_id);
+
+create policy "student_roadmap_progress: owner update" on public.student_roadmap_progress
+  for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+create policy "student_roadmap_progress: owner delete" on public.student_roadmap_progress
+  for delete to authenticated using (auth.uid() = user_id);
 
 -- Sessions & Assessment policies
 create policy "sessions: owner read/write" on public.sessions

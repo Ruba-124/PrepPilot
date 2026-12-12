@@ -35,22 +35,24 @@ export async function POST(req: NextRequest) {
     let resumeChunks: string[] = [];
     let resumeText: string | undefined;
 
-    if (useResume) {
-      const retrieved = await queryResumeContext({
-        userId,
-        query: `${role} ${domain || ""} key projects technologies architecture accomplishments technical challenges`,
-        topK: 6,
-      });
+    // Run Pinecone query, profile fallback lookup, and session creation concurrently
+    const [retrieved, profile, session] = await Promise.all([
+      useResume
+        ? queryResumeContext({
+            userId,
+            query: `${role} ${domain || ""} key projects technologies architecture accomplishments technical challenges`,
+            topK: 5,
+          })
+        : Promise.resolve([]),
+      useResume ? storage.getProfile(userId) : Promise.resolve(null),
+      storage.createSession({ userId, role, domain }),
+    ]);
 
-      if (retrieved.length > 0) {
-        resumeChunks = retrieved.map((r) => r.text);
-      } else {
-        const profile = await storage.getProfile(userId);
-        resumeText = profile?.resume_text || undefined;
-      }
+    if (retrieved.length > 0) {
+      resumeChunks = retrieved.map((r) => r.text);
+    } else if (profile?.resume_text) {
+      resumeText = profile.resume_text;
     }
-
-    const session = await storage.createSession({ userId, role, domain });
 
     const generated = await generateQuestions({
       role,
