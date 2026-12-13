@@ -20,15 +20,10 @@ import {
 import { KpiSparkline } from "@/components/dashboard/AnalyticsCharts";
 import {
   AdminActivityStream,
-  InterviewVsAtsBarChart,
-  LearningAndSkillGapsCard,
   RegistrationsAndActivityChart,
   RoleDistributionDonut,
   TargetTracksDonut,
   type AdminActivityEntry,
-  type CategoryComparisonItem,
-  type LearningAdoptionData,
-  type SkillGapItem,
   type TargetTrackItem,
   type TimeSeriesPoint,
 } from "@/components/admin/AdminDashboardCharts";
@@ -53,9 +48,6 @@ interface AdminStats {
     allTime: TimeSeriesPoint[];
   };
   targetTracksBreakdown: TargetTrackItem[];
-  scoreComparisonByCategory: CategoryComparisonItem[];
-  topResumeSkillGaps: SkillGapItem[];
-  learningAdoption: LearningAdoptionData;
   recentActivity: AdminActivityEntry[];
 }
 
@@ -76,15 +68,6 @@ const INITIAL_STATS: AdminStats = {
     allTime: [],
   },
   targetTracksBreakdown: [],
-  scoreComparisonByCategory: [],
-  topResumeSkillGaps: [],
-  learningAdoption: {
-    totalEnrollments: 0,
-    totalTopicsCompleted: 0,
-    totalCurriculumModules: 0,
-    activeCoursesCount: 0,
-    mostPopularCourse: null,
-  },
   recentActivity: [],
 };
 
@@ -136,9 +119,6 @@ export default function AdminDashboardPage() {
           allTime: [],
         },
         targetTracksBreakdown: s.targetTracksBreakdown || [],
-        scoreComparisonByCategory: s.scoreComparisonByCategory || [],
-        topResumeSkillGaps: s.topResumeSkillGaps || [],
-        learningAdoption: s.learningAdoption || INITIAL_STATS.learningAdoption,
         recentActivity: s.recentActivity || [],
       });
       setLastUpdated(
@@ -413,28 +393,7 @@ export default function AdminDashboardPage() {
       </ScrollSection>
 
       {/* ================================================================== */}
-      {/* BAND 4 (Third Scroll): Interview vs ATS & Curriculum Adoption      */}
-      {/* ================================================================== */}
-      <ScrollSection>
-        <SectionHeading
-          title="Readiness & Curriculum Engagement"
-          subtitle="Compare mock interview scores against resume ATS match and monitor syllabus adoption"
-        />
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-          <div className="min-w-0">
-            <InterviewVsAtsBarChart data={stats.scoreComparisonByCategory} />
-          </div>
-          <div className="min-w-0">
-            <LearningAndSkillGapsCard
-              learning={stats.learningAdoption}
-              skillGaps={stats.topResumeSkillGaps}
-            />
-          </div>
-        </div>
-      </ScrollSection>
-
-      {/* ================================================================== */}
-      {/* BAND 5 (Fourth Scroll): Filterable Recent Platform Activity Stream */}
+      {/* BAND 4 (Third Scroll): Filterable Recent Platform Activity Stream  */}
       {/* ================================================================== */}
       <ScrollSection>
         <SectionHeading

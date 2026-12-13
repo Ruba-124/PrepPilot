@@ -12,11 +12,6 @@ const submitAnswerSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const authenticated = await getAuthenticatedUser(req);
-    if (!authenticated) {
-      return NextResponse.json({ error: "Unauthenticated." }, { status: 401 });
-    }
-
     const body = await req.json();
     const parseResult = submitAnswerSchema.safeParse(body);
     if (!parseResult.success) {
@@ -25,11 +20,16 @@ export async function POST(req: NextRequest) {
 
     const { questionId, sessionId, answerText } = parseResult.data;
 
-    // Fetch question and session concurrently to save a sequential DB round-trip
-    const [question, session] = await Promise.all([
+    // Fetch auth, question, and session concurrently to eliminate sequential DB round-trips
+    const [authenticated, question, session] = await Promise.all([
+      getAuthenticatedUser(req),
       storage.getQuestion(questionId),
       storage.getSession(sessionId),
     ]);
+
+    if (!authenticated) {
+      return NextResponse.json({ error: "Unauthenticated." }, { status: 401 });
+    }
 
     if (!question) {
       return NextResponse.json({ error: "Question not found" }, { status: 404 });

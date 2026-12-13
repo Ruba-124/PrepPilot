@@ -44,15 +44,54 @@ export async function GET(request: NextRequest) {
     const adminDb = getSupabaseAdminClient();
     const supabase = adminDb || (await createSupabaseServerClient());
 
-    // 1. Fetch user profile from Supabase profiles table
-    let profile = null;
+    // Fetch profile, sessions, resume analyses, module count, and module progress concurrently
+    let profile: any = null;
+    let allSessions: any[] = [];
+    let resumeRows: any[] = [];
+    let totalModCount = 0;
+    let progressRows: any[] = [];
+
     if (supabase) {
-      const { data } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", userId)
-        .single();
-      profile = data;
+      const [profileRes, sessionsRes, resumeRes, modCountRes, mpRes] = await Promise.all([
+        supabase
+          .from("profiles")
+          .select("id, full_name, target_role, role, created_at")
+          .eq("id", userId)
+          .single(),
+        supabase
+          .from("sessions")
+          .select("*, questions(*, answers(*))")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("resume_analyses")
+          .select("id, file_name, target_role, ats_score, score_breakdown, created_at")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(20),
+        supabase.from("learning_modules").select("id", { count: "exact", head: true }),
+        supabase
+          .from("module_progress")
+          .select("module_id, status, completion_date, updated_at")
+          .eq("user_id", userId),
+      ]);
+
+      profile = profileRes.data || null;
+      if (sessionsRes.data) allSessions = sessionsRes.data;
+      if (!resumeRes.error && resumeRes.data) resumeRows = resumeRes.data;
+      if (!modCountRes.error && typeof modCountRes.count === "number") totalModCount = modCountRes.count;
+
+      if (!mpRes.error && mpRes.data) {
+        progressRows = mpRes.data;
+      } else {
+        const { data: umpRows, error: umpErr } = await supabase
+          .from("user_module_progress")
+          .select("module_id, status, completion_date, updated_at")
+          .eq("user_id", userId);
+        if (!umpErr && umpRows) {
+          progressRows = umpRows;
+        }
+      }
     }
 
     if (!profile) {
@@ -65,20 +104,6 @@ export async function GET(request: NextRequest) {
       profile?.full_name ||
       "Candidate";
     const targetRole = profile?.target_role || authenticated?.targetRole || "";
-
-    // 2. Fetch ONLY this candidate's sessions from Supabase PostgreSQL
-    let allSessions: any[] = [];
-    if (supabase) {
-      const { data: dbSessions } = await supabase
-        .from("sessions")
-        .select("*, questions(*, answers(*))")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false });
-
-      if (dbSessions) {
-        allSessions = dbSessions;
-      }
-    }
 
     if (allSessions.length === 0) {
       allSessions = await storage.listSessions(userId);
@@ -304,7 +329,7 @@ export async function GET(request: NextRequest) {
       (s) => new Date(s.created_at).getTime() >= sevenDaysAgo
     ).length;
 
-    // 5d. Fetch Latest Resume ATS Analysis from Supabase public.resume_analyses
+    // 5d. Map Latest Resume ATS Analysis from concurrent query
     let latestResumeAnalysis: {
       id: string;
       fileName: string;
@@ -315,35 +340,22 @@ export async function GET(request: NextRequest) {
     } | null = null;
     let resumeActivityDates: string[] = [];
 
-    if (supabase) {
-      try {
-        const { data: resumeRows } = await supabase
-          .from("resume_analyses")
-          .select("id, file_name, target_role, ats_score, score_breakdown, created_at")
-          .eq("user_id", userId)
-          .order("created_at", { ascending: false })
-          .limit(20);
-
-        if (resumeRows && resumeRows.length > 0) {
-          const latest = resumeRows[0];
-          latestResumeAnalysis = {
-            id: latest.id,
-            fileName: latest.file_name,
-            targetRole: latest.target_role,
-            atsScore: Number(latest.ats_score),
-            scoreBreakdown: latest.score_breakdown || {},
-            createdAt: latest.created_at,
-          };
-          resumeActivityDates = resumeRows
-            .map((r: any) => r.created_at)
-            .filter(Boolean);
-        }
-      } catch (resumeErr) {
-        console.warn("Dashboard resume_analyses lookup skipped:", resumeErr);
-      }
+    if (resumeRows.length > 0) {
+      const latest = resumeRows[0];
+      latestResumeAnalysis = {
+        id: latest.id,
+        fileName: latest.file_name,
+        targetRole: latest.target_role,
+        atsScore: Number(latest.ats_score),
+        scoreBreakdown: latest.score_breakdown || {},
+        createdAt: latest.created_at,
+      };
+      resumeActivityDates = resumeRows
+        .map((r: any) => r.created_at)
+        .filter(Boolean);
     }
 
-    // 5e. Fetch Learning Module Progress (module_progress / user_module_progress)
+    // 5e. Map Learning Module Progress from concurrent query
     let learningProgress = {
       totalModules: 0,
       completedModules: 0,
@@ -353,50 +365,22 @@ export async function GET(request: NextRequest) {
     };
     let moduleActivityDates: string[] = [];
 
-    if (supabase) {
-      try {
-        const { count: totalModCount } = await supabase
-          .from("learning_modules")
-          .select("id", { count: "exact", head: true });
+    const totalMods = totalModCount || 0;
+    const completedCount = progressRows.filter((r) => r.status === "completed").length;
+    const inProgressCount = progressRows.filter((r) => r.status === "in_progress").length;
 
-        let progressRows: any[] = [];
-        const { data: mpRows, error: mpErr } = await supabase
-          .from("module_progress")
-          .select("module_id, status, completion_date, updated_at")
-          .eq("user_id", userId);
-
-        if (!mpErr && mpRows) {
-          progressRows = mpRows;
-        } else {
-          const { data: umpRows, error: umpErr } = await supabase
-            .from("user_module_progress")
-            .select("module_id, status, completion_date, updated_at")
-            .eq("user_id", userId);
-          if (!umpErr && umpRows) {
-            progressRows = umpRows;
-          }
-        }
-
-        const totalMods = totalModCount || 0;
-        const completedCount = progressRows.filter((r) => r.status === "completed").length;
-        const inProgressCount = progressRows.filter((r) => r.status === "in_progress").length;
-
-        if (progressRows.length > 0 || totalMods > 0) {
-          learningProgress = {
-            totalModules: totalMods,
-            completedModules: completedCount,
-            inProgressModules: inProgressCount,
-            completionPercentage:
-              totalMods > 0 ? Math.round((completedCount / totalMods) * 100) : 0,
-            source: progressRows.length > 0 ? "supabase" : "none",
-          };
-          moduleActivityDates = progressRows
-            .map((r) => r.completion_date || r.updated_at)
-            .filter(Boolean);
-        }
-      } catch (modErr) {
-        console.warn("Dashboard module progress lookup skipped:", modErr);
-      }
+    if (progressRows.length > 0 || totalMods > 0) {
+      learningProgress = {
+        totalModules: totalMods,
+        completedModules: completedCount,
+        inProgressModules: inProgressCount,
+        completionPercentage:
+          totalMods > 0 ? Math.round((completedCount / totalMods) * 100) : 0,
+        source: progressRows.length > 0 ? "supabase" : "none",
+      };
+      moduleActivityDates = progressRows
+        .map((r) => r.completion_date || r.updated_at)
+        .filter(Boolean);
     }
 
     // 5f. Build 56-Day Activity Heatmap & Practice Streak from real timestamps

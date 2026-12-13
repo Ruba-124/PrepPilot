@@ -16,6 +16,23 @@ const createSessionSchema = z.object({
   questionCount: z.number().int().min(2).max(15).optional().default(5),
 });
 
+const RESUME_QUERY_ANGLES = [
+  "key projects architecture scalability database schema APIs",
+  "technical challenges debugging performance optimization latency caching",
+  "core programming skills frameworks testing reliability deployment",
+  "leadership ownership teamwork deadlines trade-offs impact metrics",
+  "security authentication data modeling backend frontend integrations",
+];
+
+function shuffleStrings(items: string[]): string[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const authenticated = await getAuthenticatedUser(req);
@@ -35,21 +52,25 @@ export async function POST(req: NextRequest) {
     let resumeChunks: string[] = [];
     let resumeText: string | undefined;
 
-    // Run Pinecone query, profile fallback lookup, and session creation concurrently
-    const [retrieved, profile, session] = await Promise.all([
+    const angle = RESUME_QUERY_ANGLES[Math.floor(Math.random() * RESUME_QUERY_ANGLES.length)];
+
+    // Run Pinecone query, profile fallback lookup, recent question history, and session creation concurrently
+    const [retrieved, profile, previousQuestions, session] = await Promise.all([
       useResume
         ? queryResumeContext({
             userId,
-            query: `${role} ${domain || ""} key projects technologies architecture accomplishments technical challenges`,
-            topK: 5,
+            query: `${role} ${domain || ""} ${angle}`,
+            topK: 10,
           })
         : Promise.resolve([]),
       useResume ? storage.getProfile(userId) : Promise.resolve(null),
+      storage.getRecentQuestionPrompts(userId, 20),
       storage.createSession({ userId, role, domain }),
     ]);
 
     if (retrieved.length > 0) {
-      resumeChunks = retrieved.map((r) => r.text);
+      // Shuffle retrieved resume chunks so repeated interviews emphasize different projects & skills
+      resumeChunks = shuffleStrings(retrieved.map((r) => r.text).filter(Boolean)).slice(0, 6);
     } else if (profile?.resume_text) {
       resumeText = profile.resume_text;
     }
@@ -61,6 +82,7 @@ export async function POST(req: NextRequest) {
       resumeChunks,
       resumeText,
       count: questionCount,
+      previousQuestions,
     });
 
     const questionRows = generated.map((q, i) => ({

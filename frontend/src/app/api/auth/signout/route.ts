@@ -1,9 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME, SESSION_SIG_COOKIE_NAME } from "@/lib/auth-session";
+import { invalidateAuthProfileCache, SESSION_COOKIE_NAME, SESSION_SIG_COOKIE_NAME } from "@/lib/auth-session";
 import { MOCK_AUTH_COOKIE } from "@/lib/mock-auth";
 
 export async function POST(request: NextRequest) {
+  invalidateAuthProfileCache();
   const response = NextResponse.json({ success: true, message: "Logged out successfully" });
 
   // Delete all authentication cookies across all domains and paths

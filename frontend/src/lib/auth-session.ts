@@ -50,58 +50,52 @@ export function verifySessionSignature(encodedValue: string, signature?: string)
 
 const SHOWCASE_IDS = new Set(Object.values(SHOWCASE_USERS).map((u) => u.id));
 
+const PROFILE_CACHE_TTL_MS = 15_000;
+const authProfileCache = new Map<string, { user: AuthSessionUser; expiresAt: number }>();
+
+export function invalidateAuthProfileCache(userId?: string): void {
+  if (userId) {
+    authProfileCache.delete(userId);
+  } else {
+    authProfileCache.clear();
+  }
+}
+
 /**
- * Extracts and verifies the authenticated user from Supabase Auth SSR or signed session cookies.
- * Queries Supabase PostgreSQL public.profiles table as single source of truth.
+ * Extracts and verifies the authenticated user from signed session cookies or Supabase Auth SSR.
+ * Queries Supabase PostgreSQL public.profiles table as single source of truth (short TTL cached).
  */
 export async function getAuthenticatedUser(
   req?: NextRequest
 ): Promise<AuthSessionUser | null> {
   try {
-    const cookieStore = await cookies();
+    const cookieStore = req ? null : await cookies();
 
-    // 1. Prefer verified Supabase Auth SSR session
     let targetUserId: string | null = null;
     let fallbackEmail = "";
     let parsedFromCookie: MockUser | null = null;
 
-    try {
-      const supabase = await createSupabaseServerClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (user && user.id) {
-        targetUserId = user.id;
-        fallbackEmail = user.email || "";
-      }
-    } catch {
-      // Supabase SSR client read failure ignored
-    }
-
-    // 2. Check cryptographically signed cc_session cookie
+    // 1. Check cryptographically signed cc_session cookie first (0ms local HMAC verification)
     const ccCookie = req
       ? req.cookies.get(SESSION_COOKIE_NAME)?.value
-      : cookieStore.get(SESSION_COOKIE_NAME)?.value;
+      : cookieStore?.get(SESSION_COOKIE_NAME)?.value;
     const ccSig = req
       ? req.cookies.get(SESSION_SIG_COOKIE_NAME)?.value
-      : cookieStore.get(SESSION_SIG_COOKIE_NAME)?.value;
+      : cookieStore?.get(SESSION_SIG_COOKIE_NAME)?.value;
 
     if (ccCookie && verifySessionSignature(ccCookie, ccSig)) {
       const parsed = safeParseMockUser(ccCookie);
       if (parsed?.id) {
         parsedFromCookie = parsed;
-        if (!targetUserId) {
-          targetUserId = parsed.id;
-          fallbackEmail = parsed.email || "";
-        }
+        targetUserId = parsed.id;
+        fallbackEmail = parsed.email || "";
       }
     }
 
-    // 3. Allow explicit showcase mock session ONLY for known showcase demo IDs (never real users)
+    // 2. Allow explicit showcase mock session ONLY for known showcase demo IDs (never real users)
     const mockCookie = req
       ? req.cookies.get("mock_user_session")?.value
-      : cookieStore.get("mock_user_session")?.value;
+      : cookieStore?.get("mock_user_session")?.value;
     const mockParsed = safeParseMockUser(mockCookie);
     if (mockParsed?.id && mockParsed.is_mock && SHOWCASE_IDS.has(mockParsed.id)) {
       if (!parsedFromCookie) {
@@ -113,13 +107,36 @@ export async function getAuthenticatedUser(
       }
     }
 
-    // Reject spoofed mockUser IDs returned via createSupabaseServerClient if neither real JWT nor signed cookie nor showcase ID
+    // 3. Fall back to Supabase Auth SSR session only when no verified local cookie identified the user
+    if (!targetUserId) {
+      try {
+        const supabase = await createSupabaseServerClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+
+        if (user && user.id) {
+          targetUserId = user.id;
+          fallbackEmail = user.email || "";
+        }
+      } catch {
+        // Supabase SSR client read failure ignored
+      }
+    }
+
+    // Reject spoofed mockUser IDs if neither real JWT nor signed cookie nor showcase ID
     if (targetUserId && !parsedFromCookie && !ccSig && mockParsed && !SHOWCASE_IDS.has(targetUserId)) {
       targetUserId = null;
     }
 
     if (!targetUserId) {
       return null;
+    }
+
+    // Check short-lived in-memory profile cache to avoid repeated DB queries mid-session
+    const cached = authProfileCache.get(targetUserId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.user;
     }
 
     // 4. Fetch authoritative user profile from Supabase PostgreSQL public.profiles table
@@ -146,13 +163,19 @@ export async function getAuthenticatedUser(
           parsedFromCookie?.user_metadata?.target_role ||
           "";
 
-        return {
+        const resolvedUser: AuthSessionUser = {
           id: profile.id,
           email: fallbackEmail || `${profile.id.substring(0, 8)}@preppilot.ai`,
           fullName: resolvedName,
           targetRole: resolvedTargetRole,
           role: profile.role === "admin" ? "admin" : "user",
         };
+        if (authProfileCache.size > 500) authProfileCache.clear();
+        authProfileCache.set(targetUserId, {
+          user: resolvedUser,
+          expiresAt: Date.now() + PROFILE_CACHE_TTL_MS,
+        });
+        return resolvedUser;
       }
     }
 

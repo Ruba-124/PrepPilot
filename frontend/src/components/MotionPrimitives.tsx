@@ -1,41 +1,11 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
-import Lenis from "lenis";
+import { type ReactNode } from "react";
 import { motion, useReducedMotion, type Variants } from "framer-motion";
 
 export const MOTION_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 export function SmoothScrollShell({ children }: { children: ReactNode }) {
-  const prefersReducedMotion = useReducedMotion();
-
-  useEffect(() => {
-    if (prefersReducedMotion || typeof window === "undefined") return;
-
-    const lenis = new Lenis({
-      duration: 1.0,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      smoothWheel: true,
-      wheelMultiplier: 0.95,
-      prevent: (node) => {
-        if (!(node instanceof Element)) return false;
-        return Boolean(node.closest("[data-lenis-prevent]"));
-      },
-    });
-
-    let rafId = 0;
-    function raf(time: number) {
-      lenis.raf(time);
-      rafId = requestAnimationFrame(raf);
-    }
-    rafId = requestAnimationFrame(raf);
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      lenis.destroy();
-    };
-  }, [prefersReducedMotion]);
-
   return <>{children}</>;
 }
 
@@ -75,9 +45,9 @@ export function PageHeader({
 
   return (
     <motion.header
-      initial={{ opacity: 0, y: 16 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, ease: MOTION_EASE }}
+      transition={{ duration: 0.18, ease: MOTION_EASE }}
     >
       {content}
     </motion.header>
@@ -112,7 +82,6 @@ export function ScrollSection({
   children,
   className = "",
   delay = 0,
-  immediate = false,
 }: {
   children: ReactNode;
   className?: string;
@@ -125,25 +94,11 @@ export function ScrollSection({
     return <section className={className}>{children}</section>;
   }
 
-  if (immediate) {
-    return (
-      <motion.section
-        initial={{ opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: MOTION_EASE, delay }}
-        className={className}
-      >
-        {children}
-      </motion.section>
-    );
-  }
-
   return (
     <motion.section
-      initial={{ opacity: 0, y: 24 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.15 }}
-      transition={{ duration: 0.55, ease: MOTION_EASE, delay }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease: MOTION_EASE, delay: Math.min(delay, 0.1) }}
       className={className}
     >
       {children}
@@ -155,18 +110,18 @@ const staggerGridVariants: Variants = {
   hidden: {},
   visible: {
     transition: {
-      staggerChildren: 0.08,
+      staggerChildren: 0.025,
     },
   },
 };
 
 const staggerItemVariants: Variants = {
-  hidden: { opacity: 0, y: 20 },
+  hidden: { opacity: 0, y: 8 },
   visible: {
     opacity: 1,
     y: 0,
     transition: {
-      duration: 0.48,
+      duration: 0.18,
       ease: MOTION_EASE,
     },
   },
@@ -175,7 +130,6 @@ const staggerItemVariants: Variants = {
 export function StaggerGrid({
   children,
   className = "",
-  immediate = false,
 }: {
   children: ReactNode;
   className?: string;
@@ -187,25 +141,11 @@ export function StaggerGrid({
     return <div className={className}>{children}</div>;
   }
 
-  if (immediate) {
-    return (
-      <motion.div
-        variants={staggerGridVariants}
-        initial="hidden"
-        animate="visible"
-        className={className}
-      >
-        {children}
-      </motion.div>
-    );
-  }
-
   return (
     <motion.div
       variants={staggerGridVariants}
       initial="hidden"
-      whileInView="visible"
-      viewport={{ once: true, amount: 0.12 }}
+      animate="visible"
       className={className}
     >
       {children}

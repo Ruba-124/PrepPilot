@@ -202,7 +202,7 @@ export async function POST(request: NextRequest) {
         ruleSignals,
       });
     } catch (err) {
-      if (err instanceof GeminiServiceError && [401, 402, 429, 502, 503].includes(err.statusCode)) {
+      if (err instanceof GeminiServiceError && [401, 402, 429, 502, 503, 504].includes(err.statusCode)) {
         console.warn(
           `[ResumeAnalyzer] Gemini unavailable (${err.statusCode}), falling back to deterministic ATS engine:`,
           err.message

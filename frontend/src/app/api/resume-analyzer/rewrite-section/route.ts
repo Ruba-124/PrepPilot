@@ -181,7 +181,7 @@ export async function POST(request: NextRequest) {
         },
       });
     } catch (err) {
-      if (err instanceof GeminiServiceError && [401, 402, 429, 502, 503].includes(err.statusCode)) {
+      if (err instanceof GeminiServiceError && [401, 402, 429, 502, 503, 504].includes(err.statusCode)) {
         console.warn(
           `[ResumeSectionImprover] Gemini unavailable (${err.statusCode}), using deterministic cleanup fallback:`,
           err.message

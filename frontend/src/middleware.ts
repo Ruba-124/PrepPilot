@@ -2,18 +2,72 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { safeParseMockUser } from "@/lib/mock-auth";
 
-export async function middleware(request: NextRequest) {
-  let supabaseResponse = NextResponse.next({ request });
-  const { pathname } = request.nextUrl;
+async function verifyEdgeSessionCookie(request: NextRequest): Promise<boolean> {
+  const ccCookie = request.cookies.get("cc_session")?.value;
+  const ccSig = request.cookies.get("cc_auth_sig")?.value;
+  if (!ccCookie || !ccSig || typeof crypto?.subtle === "undefined") return false;
+  const parsed = safeParseMockUser(ccCookie);
+  if (!parsed?.id) return false;
 
-  // 1. Check for mock showcase session cookie first
+  const secret =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SESSION_SECRET ||
+    "preppilot-local-fallback-secret";
+
+  try {
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      "raw",
+      enc.encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"]
+    );
+    const sigBuf = await crypto.subtle.sign("HMAC", key, enc.encode(ccCookie));
+    const expected = Array.from(new Uint8Array(sigBuf))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    if (expected.length !== ccSig.length) return false;
+    let diff = 0;
+    for (let i = 0; i < expected.length; i++) {
+      diff |= expected.charCodeAt(i) ^ ccSig.charCodeAt(i);
+    }
+    return diff === 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const isAdminRoute = pathname.startsWith("/admin");
+  const protectedRoutes = ["/dashboard", "/my-learning", "/upload", "/interview"];
+  const isProtected = protectedRoutes.some((route) => pathname.startsWith(route));
+
+  // Public routes need zero Supabase network checks
+  if (!isAdminRoute && !isProtected) {
+    return NextResponse.next({ request });
+  }
+
+  // Check for mock showcase session cookie
   const mockCookie = request.cookies.get("mock_user_session")?.value;
   const mockUser = safeParseMockUser(mockCookie);
 
+  // Fast-path for student routes when locally signed cc_session or showcase cookie is valid (0ms vs remote Supabase Auth)
+  if (!isAdminRoute && isProtected) {
+    if (mockUser && mockUser.id) {
+      return NextResponse.next({ request });
+    }
+    if (await verifyEdgeSessionCookie(request)) {
+      return NextResponse.next({ request });
+    }
+  }
+
+  let supabaseResponse = NextResponse.next({ request });
   let realUser: { id: string; email?: string } | null = null;
   let supabaseClient: any = null;
 
-  // Initialize Supabase Server Client
+  // Initialize Supabase Server Client only when needed (admin portal or missing local session)
   try {
     supabaseClient = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -50,7 +104,7 @@ export async function middleware(request: NextRequest) {
   // ------------------------------------------------------------
   // ADMIN ROUTE PROTECTION (/admin/*)
   // ------------------------------------------------------------
-  if (pathname.startsWith("/admin")) {
+  if (isAdminRoute) {
     const isAdminLogin = pathname === "/admin/login";
 
     if (isAdminLogin) {
@@ -109,7 +163,7 @@ export async function middleware(request: NextRequest) {
         );
         return NextResponse.redirect(redirectUrl);
       }
-    } catch (err) {
+    } catch {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = "/admin/login";
       redirectUrl.searchParams.set("error", "Database authorization error.");
@@ -122,11 +176,6 @@ export async function middleware(request: NextRequest) {
   // ------------------------------------------------------------
   // USER PROTECTED ROUTES (/dashboard, /my-learning, /upload, /interview)
   // ------------------------------------------------------------
-  const protectedRoutes = ["/dashboard", "/my-learning", "/upload", "/interview"];
-  const isProtected = protectedRoutes.some((route) =>
-    pathname.startsWith(route)
-  );
-
   if (isProtected && !effectiveUser) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
@@ -139,6 +188,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!api/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

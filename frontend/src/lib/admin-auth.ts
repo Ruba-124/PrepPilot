@@ -1,5 +1,5 @@
 import { createSupabaseServerClient } from "./supabase-server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { MOCK_AUTH_COOKIE } from "./mock-auth";
 
@@ -19,11 +19,14 @@ export interface AdminAuthResult {
   };
 }
 
+let cachedAdminClient: SupabaseClient<any, "public", any> | null = null;
+let cachedAdminKey: string | null = null;
+
 /**
  * Creates a server-side Supabase client initialized with the SUPABASE_SERVICE_ROLE_KEY.
  * MUST ONLY be called server-side (in Next.js Route Handlers / Server Actions).
  */
-export function getSupabaseAdminClient() {
+export function getSupabaseAdminClient(): SupabaseClient<any, "public", any> | null {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -31,10 +34,17 @@ export function getSupabaseAdminClient() {
     return null;
   }
 
+  const cacheKey = `${url}|${serviceKey}`;
+  if (cachedAdminClient && cachedAdminKey === cacheKey) {
+    return cachedAdminClient;
+  }
+
   try {
-    return createClient(url, serviceKey, {
+    cachedAdminClient = createClient<any>(url, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    cachedAdminKey = cacheKey;
+    return cachedAdminClient;
   } catch (err) {
     console.warn("Failed to initialize Supabase Admin Client:", err);
     return null;

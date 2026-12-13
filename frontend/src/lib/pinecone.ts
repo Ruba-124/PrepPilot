@@ -143,7 +143,9 @@ export async function ensurePineconeIndex(): Promise<string> {
 
   // If host is explicitly set, the index is already active
   if (PINECONE_HOST && PINECONE_HOST.trim() !== "") {
-    await getEffectiveDimension();
+    if (!cachedDimension) {
+      await getEffectiveDimension();
+    }
     return PINECONE_INDEX_NAME;
   }
 
@@ -395,20 +397,40 @@ export async function queryResumeContext(params: {
   let queryEmbedding: number[] = [];
   let usedGeminiEmbedding = false;
 
+  const pineconeWithTimeout = async <T>(promise: Promise<T>, ms: number, label: string): Promise<T> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
   try {
-    const [resolvedDim, initialEmbedding] = await Promise.all([
-      getEffectiveDimension(),
-      generateEmbedding(query, dimension),
-    ]);
-    dimension = resolvedDim;
-    queryEmbedding =
-      resolvedDim === initialEmbedding.length
-        ? initialEmbedding
-        : await generateEmbedding(query, resolvedDim);
+    if (cachedDimension) {
+      dimension = cachedDimension;
+      queryEmbedding = await pineconeWithTimeout(generateEmbedding(query, dimension), 2500, "Query embedding");
+    } else {
+      const [resolvedDim, initialEmbedding] = await pineconeWithTimeout(
+        Promise.all([getEffectiveDimension(), generateEmbedding(query, dimension)]),
+        2500,
+        "Dimension & embedding"
+      );
+      dimension = resolvedDim;
+      queryEmbedding =
+        resolvedDim === initialEmbedding.length
+          ? initialEmbedding
+          : await pineconeWithTimeout(generateEmbedding(query, resolvedDim), 2500, "Retry embedding");
+    }
     usedGeminiEmbedding = Array.isArray(queryEmbedding) && queryEmbedding.length > 0;
   } catch (err) {
     console.warn(
-      "[Pinecone] Gemini query embedding unavailable, using local vector similarity fallback:",
+      "[Pinecone] Gemini query embedding unavailable/slow, using local vector similarity fallback:",
       err instanceof Error ? err.message : err
     );
     queryEmbedding = buildDeterministicVector(query, dimension);
@@ -419,11 +441,15 @@ export async function queryResumeContext(params: {
     try {
       const namespace = `user-${userId}`;
 
-      const response = await index.namespace(namespace).query({
-        vector: queryEmbedding,
-        topK,
-        includeMetadata: true,
-      });
+      const response = await pineconeWithTimeout(
+        index.namespace(namespace).query({
+          vector: queryEmbedding,
+          topK,
+          includeMetadata: true,
+        }),
+        2500,
+        "Pinecone query"
+      );
 
       if (response.matches && response.matches.length > 0) {
         return response.matches.map((m) => ({
@@ -434,7 +460,7 @@ export async function queryResumeContext(params: {
         }));
       }
     } catch (err) {
-      console.warn(`[Pinecone] Vector query against Pinecone failed, falling back to local memory:`, err);
+      console.warn(`[Pinecone] Vector query against Pinecone failed/timed out, falling back to local memory:`, err);
     }
   }
 

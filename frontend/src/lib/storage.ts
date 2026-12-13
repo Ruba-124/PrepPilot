@@ -386,4 +386,33 @@ export const storage = {
     const local = loadLocalStore();
     return local.answers.filter((a) => a.session_id === sessionId);
   },
+
+  async getRecentQuestionPrompts(userId: string, limit = 25): Promise<string[]> {
+    if (supabaseClient) {
+      try {
+        const { data, error } = await supabaseClient
+          .from("questions")
+          .select("prompt, sessions!inner(user_id)")
+          .eq("sessions.user_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(limit);
+        if (!error && Array.isArray(data)) {
+          return data
+            .map((r: { prompt?: string }) => String(r.prompt || "").trim())
+            .filter(Boolean);
+        }
+      } catch (err) {
+        console.warn("[Storage] getRecentQuestionPrompts query warning:", err);
+      }
+    }
+    const local = loadLocalStore();
+    const userSessionIds = new Set(
+      local.sessions.filter((s) => s.user_id === userId).map((s) => s.id)
+    );
+    return local.questions
+      .filter((q) => userSessionIds.has(q.session_id))
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+      .slice(0, limit)
+      .map((q) => q.prompt);
+  },
 };

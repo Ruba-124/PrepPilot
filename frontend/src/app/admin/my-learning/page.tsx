@@ -9,11 +9,7 @@ import {
     ChevronUp,
     Clock,
     Edit3,
-    ExternalLink,
-    Eye,
-    EyeOff,
     Filter,
-    Globe,
     GraduationCap,
     Layers,
     Loader2,
@@ -21,8 +17,6 @@ import {
     RefreshCw,
     RotateCcw,
     Search,
-    Sparkles,
-    Star,
     Trash2,
     Users,
     X,
@@ -39,34 +33,9 @@ import {
     AdminSyllabusDrawer,
 } from "@/components/admin/AdminSyllabusDrawer";
 
-type ActiveTab = "curated" | "external" | "learners";
-type PlatformOption =
-    | "freeCodeCamp"
-    | "Coursera"
-    | "YouTube"
-    | "MDN"
-    | "Docs"
-    | "GitHub"
-    | "DeepLearning.AI";
+type ActiveTab = "curated" | "learners";
 type DifficultyOption = "Beginner" | "Intermediate" | "Advanced";
 type CategoryOption = "Technical" | "System Design" | "Behavioral";
-
-interface ManagedExternalCourse {
-    id: string;
-    title: string;
-    description: string;
-    platform: PlatformOption;
-    url: string;
-    duration: string;
-    difficulty: DifficultyOption;
-    category: CategoryOption;
-    skills: string[];
-    roles: string[];
-    matchedSkillGap?: string | null;
-    targetRole?: string | null;
-    active: boolean;
-    featured: boolean;
-}
 
 interface LearnerEnrollmentItem {
     programId: string;
@@ -109,32 +78,6 @@ interface CourseFormState {
     initialPathTitle: string;
 }
 
-interface ExternalFormState {
-    id?: string;
-    title: string;
-    description: string;
-    platform: PlatformOption;
-    url: string;
-    duration: string;
-    difficulty: DifficultyOption;
-    category: CategoryOption;
-    skillsText: string;
-    targetRole: string;
-    matchedSkillGap: string;
-    active: boolean;
-    featured: boolean;
-}
-
-const PLATFORM_OPTIONS: PlatformOption[] = [
-    "freeCodeCamp",
-    "Coursera",
-    "YouTube",
-    "MDN",
-    "Docs",
-    "GitHub",
-    "DeepLearning.AI",
-];
-
 const DIFFICULTY_OPTIONS: DifficultyOption[] = ["Beginner", "Intermediate", "Advanced"];
 const CATEGORY_OPTIONS: CategoryOption[] = ["Technical", "System Design", "Behavioral"];
 
@@ -149,21 +92,6 @@ const EMPTY_COURSE_FORM: CourseFormState = {
     initialPathTitle: "Core Foundations",
 };
 
-const EMPTY_EXTERNAL_FORM: ExternalFormState = {
-    title: "",
-    description: "",
-    platform: "freeCodeCamp",
-    url: "https://",
-    duration: "2 hrs",
-    difficulty: "Intermediate",
-    category: "Technical",
-    skillsText: "TypeScript, System Design",
-    targetRole: "Full Stack Engineer",
-    matchedSkillGap: "",
-    active: true,
-    featured: false,
-};
-
 function formatRelativeOrDate(value: string | null | undefined): string {
     if (!value) return "Recently";
     const parsed = new Date(value);
@@ -173,24 +101,6 @@ function formatRelativeOrDate(value: string | null | undefined): string {
         day: "numeric",
         year: "numeric",
     });
-}
-
-function getPlatformBadgeClasses(platform: string): string {
-    switch (platform) {
-        case "Coursera":
-            return "bg-blue-50 text-blue-700 border-blue-200";
-        case "freeCodeCamp":
-            return "bg-emerald-50 text-emerald-700 border-emerald-200";
-        case "YouTube":
-            return "bg-rose-50 text-rose-700 border-rose-200";
-        case "MDN":
-        case "Docs":
-            return "bg-indigo-50 text-indigo-700 border-indigo-200";
-        case "DeepLearning.AI":
-            return "bg-amber-50 text-amber-700 border-amber-200";
-        default:
-            return "bg-slate-100 text-slate-700 border-slate-200";
-    }
 }
 
 function getDifficultyBadgeClasses(difficulty: string): string {
@@ -209,7 +119,6 @@ export default function AdminMyLearningPage() {
     const [activeTab, setActiveTab] = useState<ActiveTab>("curated");
 
     const [programs, setPrograms] = useState<AdminProgramItem[]>([]);
-    const [externalCourses, setExternalCourses] = useState<ManagedExternalCourse[]>([]);
     const [learners, setLearners] = useState<LearnerProgressRow[]>([]);
     const [totalCurriculumModules, setTotalCurriculumModules] = useState(0);
 
@@ -225,11 +134,6 @@ export default function AdminMyLearningPage() {
         "all" | "active" | "draft" | "inactive"
     >("all");
 
-    const [externalSearch, setExternalSearch] = useState("");
-    const [externalCategoryFilter, setExternalCategoryFilter] = useState<"all" | CategoryOption>(
-        "all"
-    );
-
     const [learnerSearch, setLearnerSearch] = useState("");
     const [learnerRoleFilter, setLearnerRoleFilter] = useState("all");
     const [expandedLearnerId, setExpandedLearnerId] = useState<string | null>(null);
@@ -240,10 +144,6 @@ export default function AdminMyLearningPage() {
     const [courseModalOpen, setCourseModalOpen] = useState(false);
     const [courseForm, setCourseForm] = useState<CourseFormState>(EMPTY_COURSE_FORM);
     const [savingCourse, setSavingCourse] = useState(false);
-
-    const [externalModalOpen, setExternalModalOpen] = useState(false);
-    const [externalForm, setExternalForm] = useState<ExternalFormState>(EMPTY_EXTERNAL_FORM);
-    const [savingExternal, setSavingExternal] = useState(false);
 
     const showToast = useCallback((message: string, type: "success" | "error" = "success") => {
         setToast({ type, message });
@@ -259,9 +159,8 @@ export default function AdminMyLearningPage() {
         if (isRefresh) setRefreshing(true);
         else setLoading(true);
         try {
-            const [progRes, extRes, progTrackRes] = await Promise.all([
+            const [progRes, progTrackRes] = await Promise.all([
                 fetch("/api/admin/programs"),
-                fetch("/api/admin/external-courses"),
                 fetch("/api/admin/learning-progress"),
             ]);
 
@@ -275,13 +174,6 @@ export default function AdminMyLearningPage() {
                               null
                             : null
                     );
-                }
-            }
-
-            if (extRes.ok) {
-                const extJson = await extRes.json();
-                if (extJson.success && Array.isArray(extJson.courses)) {
-                    setExternalCourses(extJson.courses);
                 }
             }
 
@@ -305,24 +197,21 @@ export default function AdminMyLearningPage() {
         void fetchAllData(false);
     }, [fetchAllData]);
 
-    // Summary stats across all 3 tabs
+    // Summary stats across tabs
     const summaryStats = useMemo(() => {
         const activeCourses = programs.filter((p) => (p.status || "active") === "active").length;
         const totalEnrolments = programs.reduce((acc, p) => acc + (p.enrollmentsCount || 0), 0);
         const totalModules = programs.reduce((acc, p) => acc + (p.totalModulesCount || 0), 0);
-        const activeExternal = externalCourses.filter((c) => c.active).length;
         const activeLearners = learners.filter((l) => l.enrolledCount > 0 || l.completedTopicsCount > 0).length;
         return {
             activeCourses,
             totalCourses: programs.length,
             totalEnrolments,
             totalModules,
-            activeExternal,
-            totalExternal: externalCourses.length,
             activeLearners,
             totalLearners: learners.length,
         };
-    }, [programs, externalCourses, learners]);
+    }, [programs, learners]);
 
     const filteredPrograms = useMemo(() => {
         const q = courseSearch.trim().toLowerCase();
@@ -338,24 +227,6 @@ export default function AdminMyLearningPage() {
             );
         });
     }, [programs, courseSearch, courseStatusFilter]);
-
-    const filteredExternalCourses = useMemo(() => {
-        const q = externalSearch.trim().toLowerCase();
-        return externalCourses.filter((c) => {
-            if (externalCategoryFilter !== "all" && c.category !== externalCategoryFilter) {
-                return false;
-            }
-            if (!q) return true;
-            return (
-                c.title.toLowerCase().includes(q) ||
-                c.description.toLowerCase().includes(q) ||
-                c.platform.toLowerCase().includes(q) ||
-                (c.matchedSkillGap || "").toLowerCase().includes(q) ||
-                (c.targetRole || "").toLowerCase().includes(q) ||
-                c.skills.some((s) => s.toLowerCase().includes(q))
-            );
-        });
-    }, [externalCourses, externalSearch, externalCategoryFilter]);
 
     const uniqueLearnerRoles = useMemo(() => {
         const set = new Set<string>();
@@ -456,134 +327,6 @@ export default function AdminMyLearningPage() {
         }
     };
 
-    // External Course CRUD handlers
-    const openCreateExternalModal = () => {
-        setExternalForm(EMPTY_EXTERNAL_FORM);
-        setExternalModalOpen(true);
-    };
-
-    const openEditExternalModal = (course: ManagedExternalCourse) => {
-        setExternalForm({
-            id: course.id,
-            title: course.title,
-            description: course.description,
-            platform: course.platform,
-            url: course.url,
-            duration: course.duration,
-            difficulty: course.difficulty,
-            category: course.category,
-            skillsText: course.skills.join(", "),
-            targetRole: course.targetRole || course.roles[0] || "Full Stack Engineer",
-            matchedSkillGap: course.matchedSkillGap || "",
-            active: course.active,
-            featured: course.featured,
-        });
-        setExternalModalOpen(true);
-    };
-
-    const handleSaveExternal = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!externalForm.title.trim() || !externalForm.url.trim()) {
-            showToast("Title and URL are required for external courses.", "error");
-            return;
-        }
-        setSavingExternal(true);
-        try {
-            const isEdit = Boolean(externalForm.id);
-            const skills = externalForm.skillsText
-                .split(",")
-                .map((s) => s.trim())
-                .filter(Boolean);
-            const res = await fetch("/api/admin/external-courses", {
-                method: isEdit ? "PATCH" : "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    ...(isEdit ? { id: externalForm.id } : {}),
-                    title: externalForm.title.trim(),
-                    description: externalForm.description.trim(),
-                    platform: externalForm.platform,
-                    url: externalForm.url.trim(),
-                    duration: externalForm.duration.trim() || "2 hrs",
-                    difficulty: externalForm.difficulty,
-                    category: externalForm.category,
-                    skills,
-                    roles: externalForm.targetRole.trim()
-                        ? [externalForm.targetRole.trim()]
-                        : ["Full Stack Engineer"],
-                    targetRole: externalForm.targetRole.trim() || "Full Stack Engineer",
-                    matchedSkillGap: externalForm.matchedSkillGap.trim() || null,
-                    active: externalForm.active,
-                    featured: externalForm.featured,
-                }),
-            });
-            const data = await res.json();
-            if (!res.ok || !data.success) {
-                throw new Error(data.error || "Failed to save external resource");
-            }
-            setExternalModalOpen(false);
-            showToast(
-                isEdit
-                    ? "External course updated."
-                    : "External course added for learners."
-            );
-            await fetchAllData(true);
-        } catch (err) {
-            showToast(
-                err instanceof Error ? err.message : "Failed to save external course.",
-                "error"
-            );
-        } finally {
-            setSavingExternal(false);
-        }
-    };
-
-    const handleToggleExternalFlag = async (
-        course: ManagedExternalCourse,
-        field: "active" | "featured"
-    ) => {
-        try {
-            const res = await fetch("/api/admin/external-courses", {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    id: course.id,
-                    [field]: !course[field],
-                }),
-            });
-            const data = await res.json();
-            if (!res.ok || !data.success) {
-                throw new Error(data.error || "Failed to update external course");
-            }
-            setExternalCourses((prev) =>
-                prev.map((c) => (c.id === course.id ? { ...c, [field]: !course[field] } : c))
-            );
-            showToast(
-                field === "featured"
-                    ? `${course.title} ${!course.featured ? "marked featured" : "unfeatured"}.`
-                    : `${course.title} ${!course.active ? "published to learners" : "hidden from learners"}.`
-            );
-        } catch (err) {
-            showToast(err instanceof Error ? err.message : "Update failed.", "error");
-        }
-    };
-
-    const handleDeleteExternal = async (course: ManagedExternalCourse) => {
-        try {
-            const res = await fetch(
-                `/api/admin/external-courses?id=${encodeURIComponent(course.id)}`,
-                { method: "DELETE" }
-            );
-            const data = await res.json();
-            if (!res.ok || !data.success) {
-                throw new Error(data.error || "Failed to delete external course");
-            }
-            showToast(`Removed "${course.title}".`);
-            await fetchAllData(true);
-        } catch (err) {
-            showToast(err instanceof Error ? err.message : "Delete failed.", "error");
-        }
-    };
-
     // Learner progress moderation handlers
     const handleLearnerProgressAction = async (
         action: "verify_module" | "reset_module" | "reset_student",
@@ -649,7 +392,7 @@ export default function AdminMyLearningPage() {
             <PageHeader
                 badge="LEARNING OPERATIONS"
                 title="My Learning Control"
-                subtitle="Curate PrepPilot internal syllabi, publish role-matched external resources, and track student module completions in real time."
+                subtitle="Curate PrepPilot internal syllabi and track student module completions in real time."
                 rightSlot={
                     <div className="flex flex-wrap items-center gap-3">
                         <button
@@ -671,21 +414,12 @@ export default function AdminMyLearningPage() {
                                 Post New Course
                             </button>
                         )}
-                        {activeTab === "external" && (
-                            <button
-                                onClick={openCreateExternalModal}
-                                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold shadow-sm hover:bg-indigo-700 transition-colors"
-                            >
-                                <Plus className="w-4 h-4" />
-                                Post External Course
-                            </button>
-                        )}
                     </div>
                 }
             />
 
             {/* Top Summary Strip */}
-            <StaggerGrid className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+            <StaggerGrid className="grid grid-cols-1 sm:grid-cols-3 gap-5 items-stretch">
                 <StaggerItem>
                     <div className="h-full flex flex-col justify-between bg-white border border-slate-200 rounded-2xl p-5 shadow-card hover:shadow-cardHover transition-shadow">
                         <div className="flex items-center justify-between">
@@ -732,27 +466,6 @@ export default function AdminMyLearningPage() {
                     <div className="h-full flex flex-col justify-between bg-white border border-slate-200 rounded-2xl p-5 shadow-card hover:shadow-cardHover transition-shadow">
                         <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                                External Resources
-                            </span>
-                            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                                <Globe className="w-4 h-4" />
-                            </div>
-                        </div>
-                        <div className="mt-4">
-                            <p className="text-3xl font-bold tracking-tight text-slate-900 font-heading">
-                                {summaryStats.activeExternal}
-                            </p>
-                            <p className="text-xs text-slate-500 mt-1">
-                                {summaryStats.totalExternal} curated role & gap links
-                            </p>
-                        </div>
-                    </div>
-                </StaggerItem>
-
-                <StaggerItem>
-                    <div className="h-full flex flex-col justify-between bg-white border border-slate-200 rounded-2xl p-5 shadow-card hover:shadow-cardHover transition-shadow">
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                                 Active Learners
                             </span>
                             <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -771,7 +484,7 @@ export default function AdminMyLearningPage() {
                 </StaggerItem>
             </StaggerGrid>
 
-            {/* Sliding 3-Tab Switcher */}
+            {/* Sliding 2-Tab Switcher */}
             <div className="bg-white border border-slate-200 rounded-2xl p-1.5 shadow-sm w-full sm:w-auto inline-flex flex-wrap gap-1">
                 {(
                     [
@@ -780,12 +493,6 @@ export default function AdminMyLearningPage() {
                             label: "PrepPilot Curated Courses",
                             count: programs.length,
                             icon: Layers,
-                        },
-                        {
-                            id: "external",
-                            label: "External Role Courses & Resources",
-                            count: externalCourses.length,
-                            icon: Globe,
                         },
                         {
                             id: "learners",
@@ -1021,234 +728,7 @@ export default function AdminMyLearningPage() {
                         </motion.div>
                     )}
 
-                    {/* TAB 2: EXTERNAL ROLE COURSES & RESOURCES */}
-                    {activeTab === "external" && (
-                        <motion.div
-                            key="tab-external"
-                            initial={{ opacity: 0, y: 12 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -8 }}
-                            transition={{ duration: 0.25 }}
-                            className="space-y-6"
-                        >
-                            <ScrollSection className="space-y-6">
-                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                    <SectionHeading
-                                        title="External Role Courses & Resources"
-                                        subtitle="Curate Coursera, freeCodeCamp, YouTube, and official docs matched to student skill gaps and target tracks."
-                                    />
-                                    <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-                                        <div className="relative flex-1 sm:flex-none">
-                                            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                                            <input
-                                                type="text"
-                                                value={externalSearch}
-                                                onChange={(e) => setExternalSearch(e.target.value)}
-                                                placeholder="Search title, skill, platform..."
-                                                className="pl-9 pr-4 py-2 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 w-full sm:w-64"
-                                            />
-                                        </div>
-                                        <div className="flex flex-wrap items-center gap-1 bg-white border border-slate-200 rounded-xl p-1">
-                                            {(["all", ...CATEGORY_OPTIONS] as const).map((cat) => (
-                                                <button
-                                                    key={cat}
-                                                    onClick={() => setExternalCategoryFilter(cat)}
-                                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                                                        externalCategoryFilter === cat
-                                                            ? "bg-indigo-600 text-white"
-                                                            : "text-slate-600 hover:bg-slate-50"
-                                                    }`}
-                                                >
-                                                    {cat === "all" ? "All" : cat}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {filteredExternalCourses.length === 0 ? (
-                                    <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-12 text-center">
-                                        <Globe className="w-9 h-9 text-slate-300 mx-auto mb-3" />
-                                        <p className="text-base font-semibold text-slate-800">
-                                            No matching external courses
-                                        </p>
-                                        <p className="text-sm text-slate-500 mt-1">
-                                            Add a new external resource or adjust your filters.
-                                        </p>
-                                    </div>
-                                ) : (
-                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-                                        {filteredExternalCourses.map((course) => (
-                                            <div
-                                                key={course.id}
-                                                className={`h-full flex flex-col justify-between bg-white border rounded-2xl p-6 shadow-card hover:shadow-cardHover transition-all ${
-                                                    course.active
-                                                        ? "border-slate-200"
-                                                        : "border-slate-200 opacity-75 bg-slate-50/70"
-                                                }`}
-                                            >
-                                                <div>
-                                                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                                                        <div className="flex flex-wrap items-center gap-2">
-                                                            <span
-                                                                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${getPlatformBadgeClasses(
-                                                                    course.platform
-                                                                )}`}
-                                                            >
-                                                                {course.platform}
-                                                            </span>
-                                                            <span
-                                                                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${getDifficultyBadgeClasses(
-                                                                    course.difficulty
-                                                                )}`}
-                                                            >
-                                                                {course.difficulty}
-                                                            </span>
-                                                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                                                                {course.duration}
-                                                            </span>
-                                                            {course.featured && (
-                                                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-                                                                    <Sparkles className="w-3 h-3" />
-                                                                    Featured
-                                                                </span>
-                                                            )}
-                                                        </div>
-
-                                                        <div className="flex items-center gap-1">
-                                                            <button
-                                                                onClick={() =>
-                                                                    void handleToggleExternalFlag(
-                                                                        course,
-                                                                        "featured"
-                                                                    )
-                                                                }
-                                                                className={`p-2 rounded-lg transition-colors ${
-                                                                    course.featured
-                                                                        ? "text-amber-500 bg-amber-50"
-                                                                        : "text-slate-400 hover:text-amber-500 hover:bg-amber-50"
-                                                                }`}
-                                                                title={
-                                                                    course.featured
-                                                                        ? "Remove featured"
-                                                                        : "Mark featured"
-                                                                }
-                                                            >
-                                                                <Star
-                                                                    className={`w-4 h-4 ${
-                                                                        course.featured
-                                                                            ? "fill-amber-400"
-                                                                            : ""
-                                                                    }`}
-                                                                />
-                                                            </button>
-                                                            <button
-                                                                onClick={() =>
-                                                                    void handleToggleExternalFlag(
-                                                                        course,
-                                                                        "active"
-                                                                    )
-                                                                }
-                                                                className={`p-2 rounded-lg transition-colors ${
-                                                                    course.active
-                                                                        ? "text-emerald-600 bg-emerald-50"
-                                                                        : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-                                                                }`}
-                                                                title={
-                                                                    course.active
-                                                                        ? "Visible to learners (click to hide)"
-                                                                        : "Hidden from learners (click to publish)"
-                                                                }
-                                                            >
-                                                                {course.active ? (
-                                                                    <Eye className="w-4 h-4" />
-                                                                ) : (
-                                                                    <EyeOff className="w-4 h-4" />
-                                                                )}
-                                                            </button>
-                                                            <button
-                                                                onClick={() =>
-                                                                    openEditExternalModal(course)
-                                                                }
-                                                                className="p-2 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-                                                                title="Edit external resource"
-                                                            >
-                                                                <Edit3 className="w-4 h-4" />
-                                                            </button>
-                                                            <button
-                                                                onClick={() =>
-                                                                    void handleDeleteExternal(
-                                                                        course
-                                                                    )
-                                                                }
-                                                                className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                                                                title="Delete external resource"
-                                                            >
-                                                                <Trash2 className="w-4 h-4" />
-                                                            </button>
-                                                        </div>
-                                                    </div>
-
-                                                    <h3 className="text-lg font-semibold text-slate-900 font-heading">
-                                                        {course.title}
-                                                    </h3>
-                                                    <p className="text-sm text-slate-600 mt-1.5 line-clamp-2">
-                                                        {course.description}
-                                                    </p>
-
-                                                    <div className="mt-4 flex flex-wrap gap-1.5">
-                                                        {course.matchedSkillGap && (
-                                                            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                                                Gap: {course.matchedSkillGap}
-                                                            </span>
-                                                        )}
-                                                        {(course.targetRole || course.roles[0]) && (
-                                                            <span className="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">
-                                                                Role: {course.targetRole || course.roles[0]}
-                                                            </span>
-                                                        )}
-                                                        {course.skills.slice(0, 4).map((skill) => (
-                                                            <span
-                                                                key={skill}
-                                                                className="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-600"
-                                                            >
-                                                                {skill}
-                                                            </span>
-                                                        ))}
-                                                    </div>
-                                                </div>
-
-                                                <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
-                                                    <span
-                                                        className={`text-xs font-semibold ${
-                                                            course.active
-                                                                ? "text-emerald-600"
-                                                                : "text-slate-500"
-                                                        }`}
-                                                    >
-                                                        {course.active
-                                                            ? "Published on Learner My Learning"
-                                                            : "Hidden from Learners"}
-                                                    </span>
-                                                    <a
-                                                        href={course.url}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:border-indigo-300 hover:text-indigo-600 transition-colors"
-                                                    >
-                                                        <span>Open Link</span>
-                                                        <ExternalLink className="w-3.5 h-3.5" />
-                                                    </a>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </ScrollSection>
-                        </motion.div>
-                    )}
-
-                    {/* TAB 3: LEARNER PROGRESS & ENROLMENT TRACKER */}
+                    {/* TAB 2: LEARNER PROGRESS & ENROLMENT TRACKER */}
                     {activeTab === "learners" && (
                         <motion.div
                             key="tab-learners"
@@ -1788,288 +1268,6 @@ export default function AdminMyLearningPage() {
                                             <Loader2 className="w-4 h-4 animate-spin" />
                                         )}
                                         {courseForm.id ? "Save Changes" : "Publish Course"}
-                                    </button>
-                                </div>
-                            </form>
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
-
-            {/* Create / Edit External Resource Modal */}
-            <AnimatePresence>
-                {externalModalOpen && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4"
-                    >
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.96, y: 12 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.96, y: 12 }}
-                            className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-6"
-                        >
-                            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                                <div>
-                                    <h3 className="text-lg font-bold text-slate-900 font-heading">
-                                        {externalForm.id
-                                            ? "Edit External Course"
-                                            : "Post External Role Course"}
-                                    </h3>
-                                    <p className="text-xs text-slate-500 mt-0.5">
-                                        Synced dynamically with resume skill-gap matching on learner /my-learning.
-                                    </p>
-                                </div>
-                                <button
-                                    onClick={() => setExternalModalOpen(false)}
-                                    className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-                                >
-                                    <X className="w-4 h-4" />
-                                </button>
-                            </div>
-
-                            <form onSubmit={handleSaveExternal} className="mt-5 space-y-4">
-                                <div>
-                                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                                        Resource Title *
-                                    </label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={externalForm.title}
-                                        onChange={(e) =>
-                                            setExternalForm((f) => ({
-                                                ...f,
-                                                title: e.target.value,
-                                            }))
-                                        }
-                                        placeholder="e.g., System Design Primer & Distributed Systems"
-                                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                                        Course URL *
-                                    </label>
-                                    <input
-                                        type="url"
-                                        required
-                                        value={externalForm.url}
-                                        onChange={(e) =>
-                                            setExternalForm((f) => ({ ...f, url: e.target.value }))
-                                        }
-                                        placeholder="https://www.coursera.org/..."
-                                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                                        Description
-                                    </label>
-                                    <textarea
-                                        rows={2}
-                                        value={externalForm.description}
-                                        onChange={(e) =>
-                                            setExternalForm((f) => ({
-                                                ...f,
-                                                description: e.target.value,
-                                            }))
-                                        }
-                                        placeholder="Why should candidates with this skill gap complete this resource?"
-                                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                    />
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                    <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                                            Platform
-                                        </label>
-                                        <select
-                                            value={externalForm.platform}
-                                            onChange={(e) =>
-                                                setExternalForm((f) => ({
-                                                    ...f,
-                                                    platform: e.target.value as PlatformOption,
-                                                }))
-                                            }
-                                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                        >
-                                            {PLATFORM_OPTIONS.map((p) => (
-                                                <option key={p} value={p}>
-                                                    {p}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                                            Category
-                                        </label>
-                                        <select
-                                            value={externalForm.category}
-                                            onChange={(e) =>
-                                                setExternalForm((f) => ({
-                                                    ...f,
-                                                    category: e.target.value as CategoryOption,
-                                                }))
-                                            }
-                                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                        >
-                                            {CATEGORY_OPTIONS.map((c) => (
-                                                <option key={c} value={c}>
-                                                    {c}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                                            Difficulty
-                                        </label>
-                                        <select
-                                            value={externalForm.difficulty}
-                                            onChange={(e) =>
-                                                setExternalForm((f) => ({
-                                                    ...f,
-                                                    difficulty: e.target.value as DifficultyOption,
-                                                }))
-                                            }
-                                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                        >
-                                            {DIFFICULTY_OPTIONS.map((d) => (
-                                                <option key={d} value={d}>
-                                                    {d}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                    <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                                            Duration
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={externalForm.duration}
-                                            onChange={(e) =>
-                                                setExternalForm((f) => ({
-                                                    ...f,
-                                                    duration: e.target.value,
-                                                }))
-                                            }
-                                            placeholder="3 hrs"
-                                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                                            Target Role
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={externalForm.targetRole}
-                                            onChange={(e) =>
-                                                setExternalForm((f) => ({
-                                                    ...f,
-                                                    targetRole: e.target.value,
-                                                }))
-                                            }
-                                            placeholder="Full Stack Engineer"
-                                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                                            Matched Skill Gap
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={externalForm.matchedSkillGap}
-                                            onChange={(e) =>
-                                                setExternalForm((f) => ({
-                                                    ...f,
-                                                    matchedSkillGap: e.target.value,
-                                                }))
-                                            }
-                                            placeholder="SQL Indexing"
-                                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                                        Skills Covered (comma-separated)
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={externalForm.skillsText}
-                                        onChange={(e) =>
-                                            setExternalForm((f) => ({
-                                                ...f,
-                                                skillsText: e.target.value,
-                                            }))
-                                        }
-                                        placeholder="PostgreSQL, Redis, System Design"
-                                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                    />
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-6 pt-1">
-                                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={externalForm.active}
-                                            onChange={(e) =>
-                                                setExternalForm((f) => ({
-                                                    ...f,
-                                                    active: e.target.checked,
-                                                }))
-                                            }
-                                            className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                                        />
-                                        Active (visible to learners)
-                                    </label>
-                                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={externalForm.featured}
-                                            onChange={(e) =>
-                                                setExternalForm((f) => ({
-                                                    ...f,
-                                                    featured: e.target.checked,
-                                                }))
-                                            }
-                                            className="rounded border-slate-300 text-amber-500 focus:ring-amber-500"
-                                        />
-                                        Featured Recommendation
-                                    </label>
-                                </div>
-
-                                <div className="pt-3 flex items-center justify-end gap-3 border-t border-slate-100">
-                                    <button
-                                        type="button"
-                                        onClick={() => setExternalModalOpen(false)}
-                                        className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-                                    >
-                                        Cancel
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={savingExternal}
-                                        className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-60"
-                                    >
-                                        {savingExternal && (
-                                            <Loader2 className="w-4 h-4 animate-spin" />
-                                        )}
-                                        {externalForm.id ? "Save Changes" : "Publish Resource"}
                                     </button>
                                 </div>
                             </form>

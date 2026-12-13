@@ -49,6 +49,7 @@ export default function InterviewPage({ params }: { params: { sessionId: string 
   const recognitionRef = useRef<any>(null);
 
   useEffect(() => {
+    router.prefetch("/dashboard");
     let active = true;
     getSession(params.sessionId)
       .then(async (data) => {

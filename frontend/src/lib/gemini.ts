@@ -26,12 +26,12 @@ export interface AnswerEvaluation {
 }
 
 const DEFAULT_MODEL = process.env.GEMINI_FAST_MODEL || "gemini-3.5-flash-lite";
-const SECONDARY_FAST_MODEL = "gemini-3.1-flash-lite";
+const SECONDARY_FAST_MODEL = "gemini-flash-lite-latest";
 const ENV_MODEL = process.env.GEMINI_MODEL;
 const QUALITY_FALLBACK_MODEL =
-  ENV_MODEL && !/^(gemini-3-flash-preview|gemini-3\.5-flash|gemini-3\.8-flash)$/i.test(ENV_MODEL)
+  ENV_MODEL && !/^(gemini-3-flash-preview|gemini-3\.5-flash|gemini-3\.6-flash|gemini-3\.7-flash|gemini-3\.8-flash|gemini-3\.1-flash-lite-preview)$/i.test(ENV_MODEL)
     ? ENV_MODEL
-    : "gemini-3.1-flash-lite-preview";
+    : "gemini-3.1-flash-lite";
 const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001";
 
 const QUESTION_GEN_SCHEMA: Schema = {
@@ -102,7 +102,7 @@ async function generateFastJsonContent(
     timeoutMs = 15000,
   } = params;
 
-  const candidates: Array<{ model: string; thinkingLevel: ThinkingLevel; timeout: number }> = [
+  const rawCandidates: Array<{ model: string; thinkingLevel: ThinkingLevel; timeout: number }> = [
     { model: DEFAULT_MODEL, thinkingLevel: ThinkingLevel.MINIMAL, timeout: timeoutMs },
     { model: SECONDARY_FAST_MODEL, thinkingLevel: ThinkingLevel.MINIMAL, timeout: timeoutMs },
     {
@@ -111,6 +111,12 @@ async function generateFastJsonContent(
       timeout: Math.max(timeoutMs, 12000),
     },
   ];
+  const seenModels = new Set<string>();
+  const candidates = rawCandidates.filter((c) => {
+    if (!c.model || seenModels.has(c.model)) return false;
+    seenModels.add(c.model);
+    return true;
+  });
 
   let lastError: unknown;
   for (const candidate of candidates) {
@@ -170,17 +176,55 @@ export function getGeminiClient(): GoogleGenAI {
 
 function isRecoverableGeminiError(err: unknown): boolean {
   if (err instanceof GeminiServiceError) {
-    return [401, 402, 429, 502, 503, 504].includes(err.statusCode);
+    return [401, 402, 404, 429, 502, 503, 504].includes(err.statusCode);
   }
   const anyErr = err as any;
   const status = anyErr?.status || anyErr?.statusCode;
   const msg = String(anyErr?.message || err || "");
   return (
-    [401, 402, 429, 502, 503, 504].includes(status) ||
-    /prepayment credits|credits are depleted|resource_exhausted|rate limit|quota|timed out|402|429|missing gemini_api_key|api key not valid/i.test(
+    [401, 402, 404, 429, 502, 503, 504].includes(status) ||
+    /prepayment credits|credits are depleted|resource_exhausted|rate limit|quota|timed out|not found|402|404|429|missing gemini_api_key|api key not valid/i.test(
       msg
     )
   );
+}
+
+function normalizePromptKey(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isNearDuplicatePrompt(candidate: string, previousPrompts: string[]): boolean {
+  const normCand = normalizePromptKey(candidate);
+  if (!normCand) return false;
+  const candWords = new Set(normCand.split(" ").filter((w) => w.length >= 4));
+  for (const prev of previousPrompts) {
+    const normPrev = normalizePromptKey(prev);
+    if (!normPrev) continue;
+    if (normCand === normPrev) return true;
+    const prevWords = new Set(normPrev.split(" ").filter((w) => w.length >= 4));
+    if (candWords.size >= 5 && prevWords.size >= 5) {
+      let overlap = 0;
+      candWords.forEach((w) => {
+        if (prevWords.has(w)) overlap += 1;
+      });
+      const ratio = overlap / Math.min(candWords.size, prevWords.size);
+      if (ratio >= 0.72) return true;
+    }
+  }
+  return false;
+}
+
+function shuffleArray<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
 }
 
 function buildFallbackQuestions(params: {
@@ -190,18 +234,27 @@ function buildFallbackQuestions(params: {
   resumeChunks?: string[];
   resumeText?: string;
   count?: number;
+  previousQuestions?: string[];
 }): GeneratedQuestion[] {
-  const { role, domain, difficulty = "mid", resumeChunks = [], resumeText, count = 5 } = params;
+  const {
+    role,
+    domain,
+    difficulty = "mid",
+    resumeChunks = [],
+    resumeText,
+    count = 5,
+    previousQuestions = [],
+  } = params;
   const combinedResume = [resumeText || "", ...resumeChunks].join("\n").trim();
   const hasResume = combinedResume.length >= 60;
 
   const normalizedDiff: "entry" | "mid" | "senior" =
     difficulty === "entry" || difficulty === "senior" ? difficulty : "mid";
 
-  const snippetCandidate = combinedResume
+  const snippetCandidates = combinedResume
     .split(/\r?\n/)
     .map((l) => l.replace(/^\[Section:[^\]]+\]\s*/i, "").trim())
-    .find((l) => l.length > 35 && l.length < 180 && !/@|linkedin|github/i.test(l));
+    .filter((l) => l.length > 35 && l.length < 180 && !/@|linkedin|github/i.test(l));
 
   const detectedTechs = [
     "React",
@@ -223,34 +276,46 @@ function buildFallbackQuestions(params: {
     "REST",
   ].filter((t) => new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(combinedResume));
 
+  const shuffledTechs = shuffleArray(detectedTechs);
   const techFocus =
-    detectedTechs.slice(0, 3).join(", ") || domain || "your core backend and frontend stack";
+    shuffledTechs.slice(0, 3).join(", ") || domain || "your core backend and frontend stack";
+
+  const resumeQuestions: GeneratedQuestion[] = shuffleArray(snippetCandidates)
+    .slice(0, 4)
+    .map((snippet, idx) => {
+      const variants = [
+        `Walk me through this experience from your resume: "${snippet}". What key architectural or implementation trade-offs did you make using ${techFocus}?`,
+        `Looking at "${snippet}" on your resume, what was the hardest edge case or failure scenario you ran into, and how did you verify the fix?`,
+        `In your resume item "${snippet}", how would you redesign or scale that feature if traffic or data volume grew 10x?`,
+        `Regarding "${snippet}" from your background, what specific metrics or validation checks proved your solution worked reliably?`,
+      ];
+      return {
+        prompt: variants[idx % variants.length],
+        category: "resume-deep-dive" as const,
+        difficulty: normalizedDiff,
+        tailoredFromResume: true,
+        resumeContextSnippet: snippet,
+        rubricCriteria: [
+          "Clear explanation of problem context and personal ownership",
+          "Specific technical trade-offs and implementation details",
+          "Measurable outcome, reliability check, or lessons learned",
+        ],
+      };
+    });
 
   const bank: GeneratedQuestion[] = [
-    hasResume && snippetCandidate
-      ? {
-          prompt: `Walk me through this experience from your resume: "${snippetCandidate}". What key architectural or implementation trade-offs did you make using ${techFocus}?`,
-          category: "resume-deep-dive",
-          difficulty: normalizedDiff,
-          tailoredFromResume: true,
-          resumeContextSnippet: snippetCandidate,
-          rubricCriteria: [
-            "Clear explanation of problem context and personal ownership",
-            "Specific technical trade-offs and implementation details",
-            "Measurable outcome, reliability check, or lessons learned",
-          ],
-        }
-      : {
-          prompt: `For a ${role} position, describe the end-to-end architecture of the most technically challenging project you have built and why you chose its core stack.`,
-          category: "role-specific",
-          difficulty: normalizedDiff,
-          tailoredFromResume: false,
-          rubricCriteria: [
-            "Clear component boundaries and data flow",
-            "Justification of technology choices and trade-offs",
-            "Real bottleneck or bug encountered and resolved",
-          ],
-        },
+    ...resumeQuestions,
+    {
+      prompt: `For a ${role} position, describe the end-to-end architecture of the most technically challenging project you have built and why you chose its core stack.`,
+      category: "role-specific",
+      difficulty: normalizedDiff,
+      tailoredFromResume: false,
+      rubricCriteria: [
+        "Clear component boundaries and data flow",
+        "Justification of technology choices and trade-offs",
+        "Real bottleneck or bug encountered and resolved",
+      ],
+    },
     {
       prompt: `In ${techFocus}, how do you structure API error handling, input validation, and authentication boundaries so invalid or unauthorized requests fail safely?`,
       category: "technical",
@@ -286,7 +351,7 @@ function buildFallbackQuestions(params: {
       ],
     },
     {
-      prompt: `How do you prioritize clean, maintainable TypeScript/code structure when delivering features quickly on a collaborative team or tight placement project schedule?`,
+      prompt: `How do you prioritize clean, maintainable code structure when delivering features quickly on a collaborative team or tight placement project schedule?`,
       category: "behavioral",
       difficulty: normalizedDiff,
       tailoredFromResume: false,
@@ -331,7 +396,17 @@ function buildFallbackQuestions(params: {
     },
   ];
 
-  return bank.slice(0, Math.min(Math.max(count, 2), bank.length));
+  const targetCount = Math.min(Math.max(count, 2), bank.length);
+  const fresh = shuffleArray(
+    bank.filter((q) => !isNearDuplicatePrompt(q.prompt, previousQuestions))
+  );
+  if (fresh.length >= targetCount) {
+    return fresh.slice(0, targetCount);
+  }
+  const remaining = shuffleArray(
+    bank.filter((q) => !fresh.some((f) => f.prompt === q.prompt))
+  );
+  return [...fresh, ...remaining].slice(0, targetCount);
 }
 
 function buildFallbackAnswerEvaluation(params: {
@@ -414,6 +489,14 @@ function buildFallbackAnswerEvaluation(params: {
   };
 }
 
+const INTERVIEW_VARIATION_LENSES = [
+  "Emphasize architectural trade-offs, scalability bottlenecks, and data modeling from different parts of the resume.",
+  "Emphasize debugging war stories, edge cases, testing strategies, and reliability under failure.",
+  "Emphasize API design, security boundaries, state/concurrency handling, and real-world engineering ownership.",
+  "Emphasize performance profiling, database indexing/caching decisions, and cross-team technical collaboration.",
+  "Emphasize lesser-explored projects/skills in the resume rather than only the very first project listed.",
+];
+
 /**
  * Generate role-specific and resume-grounded mock interview questions using Gemini.
  */
@@ -424,8 +507,17 @@ export async function generateQuestions(params: {
   resumeChunks?: string[];
   resumeText?: string;
   count?: number;
+  previousQuestions?: string[];
 }): Promise<GeneratedQuestion[]> {
-  const { role, domain, difficulty = "mid", resumeChunks = [], resumeText, count = 5 } = params;
+  const {
+    role,
+    domain,
+    difficulty = "mid",
+    resumeChunks = [],
+    resumeText,
+    count = 5,
+    previousQuestions = [],
+  } = params;
 
   let ai: GoogleGenAI;
   try {
@@ -435,8 +527,12 @@ export async function generateQuestions(params: {
     return buildFallbackQuestions(params);
   }
 
-  const systemInstruction = `Senior Technical Interviewer crafting realistic interview questions.
-Ground questions in resume excerpts when provided (projects, metrics, architecture); otherwise cover core technical, behavioral, and role-specific topics.
+  const lens =
+    INTERVIEW_VARIATION_LENSES[Math.floor(Math.random() * INTERVIEW_VARIATION_LENSES.length)];
+
+  const systemInstruction = `Senior Technical Interviewer crafting fresh, non-repetitive interview questions.
+Ground questions in varied resume excerpts (projects, tools, metrics, architecture) without repeating previously asked questions.
+${lens}
 Keep each prompt clear and concise with 3 crisp rubricCriteria.`;
 
   const contextBlocks: string[] = [
@@ -444,6 +540,7 @@ Keep each prompt clear and concise with 3 crisp rubricCriteria.`;
     domain ? `Focus: ${domain}` : "",
     `Difficulty: ${difficulty}`,
     `Count: ${count}`,
+    `Session Variation ID: ${Date.now()}-${Math.floor(Math.random() * 10000)}`,
   ].filter(Boolean);
 
   if (resumeChunks.length > 0) {
@@ -451,7 +548,27 @@ Keep each prompt clear and concise with 3 crisp rubricCriteria.`;
       `Resume Excerpts:\n${resumeChunks.map((c, i) => `[${i + 1}] ${c}`).join("\n")}`
     );
   } else if (resumeText) {
-    contextBlocks.push(`Resume Summary:\n${resumeText.slice(0, 3200)}`);
+    // Rotate resume sections when raw resumeText fallback is used so different interviews examine different sections
+    const trimmed = resumeText.trim();
+    if (trimmed.length > 3200) {
+      const midOffset = Math.floor(Math.random() * Math.max(1, trimmed.length - 3000));
+      contextBlocks.push(`Resume Excerpt:\n${trimmed.slice(midOffset, midOffset + 3200)}`);
+    } else {
+      contextBlocks.push(`Resume Summary:\n${trimmed}`);
+    }
+  }
+
+  const cleanPrevious = previousQuestions
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .slice(0, 16);
+
+  if (cleanPrevious.length > 0) {
+    contextBlocks.push(
+      `DO NOT REPEAT OR PARAPHRASE THESE PREVIOUSLY ASKED QUESTIONS:\n${cleanPrevious
+        .map((q) => `- ${q.slice(0, 115)}`)
+        .join("\n")}`
+    );
   }
 
   const userPrompt = contextBlocks.join("\n\n");
@@ -461,8 +578,8 @@ Keep each prompt clear and concise with 3 crisp rubricCriteria.`;
       contents: userPrompt,
       systemInstruction,
       responseSchema: QUESTION_GEN_SCHEMA,
-      temperature: 0.5,
-      maxOutputTokens: Math.min(1800, 260 * count + 150),
+      temperature: 0.78,
+      maxOutputTokens: Math.min(1300, 210 * count + 100),
       timeoutMs: 10000,
     });
 
@@ -470,14 +587,28 @@ Keep each prompt clear and concise with 3 crisp rubricCriteria.`;
     const cleaned = rawText.replace(/^```(?:json)?\s*|\s*```$/g, "").trim();
     const parsed = JSON.parse(cleaned) as GeneratedQuestion[];
 
-    return parsed.map((q) => ({
-      prompt: q.prompt,
-      category: q.category || "role-specific",
-      difficulty: q.difficulty || "mid",
-      tailoredFromResume: Boolean(q.tailoredFromResume || q.resumeContextSnippet),
-      resumeContextSnippet: q.resumeContextSnippet || undefined,
-      rubricCriteria: q.rubricCriteria || [],
-    }));
+    const normalized = parsed
+      .map((q) => ({
+        prompt: q.prompt,
+        category: q.category || "role-specific",
+        difficulty: q.difficulty || "mid",
+        tailoredFromResume: Boolean(q.tailoredFromResume || q.resumeContextSnippet),
+        resumeContextSnippet: q.resumeContextSnippet || undefined,
+        rubricCriteria: q.rubricCriteria || [],
+      }))
+      .filter((q) => !isNearDuplicatePrompt(q.prompt, cleanPrevious));
+
+    if (normalized.length >= count) {
+      return normalized.slice(0, count);
+    }
+
+    // Top up with unused fallback questions only if Gemini returned fewer unique items than requested
+    const supplement = buildFallbackQuestions({
+      ...params,
+      previousQuestions: [...cleanPrevious, ...normalized.map((q) => q.prompt)],
+    });
+    const needed = count - normalized.length;
+    return [...normalized, ...supplement.slice(0, needed)];
   } catch (err) {
     if (isRecoverableGeminiError(err)) {
       console.warn(
@@ -532,7 +663,7 @@ Return 2 concise strengths, 2 concise weaknesses, 2-sentence feedback, 1-2 sente
       systemInstruction,
       responseSchema: ANSWER_EVAL_SCHEMA,
       temperature: 0.2,
-      maxOutputTokens: 420,
+      maxOutputTokens: 360,
       timeoutMs: 8000,
     });
 
@@ -587,26 +718,44 @@ export async function generateEmbedding(text: string, dimension: number = 1024):
  * Generate embeddings for multiple text chunks in batch with custom output dimensionality.
  */
 export async function generateBatchEmbeddings(texts: string[], dimension: number = 1024): Promise<number[][]> {
+  if (texts.length === 0) return [];
   const ai = getGeminiClient();
   const results: number[][] = [];
 
-  // Batch in chunks of 5 to respect rate limits
-  const BATCH_SIZE = 5;
+  // Send chunks in single multi-content embedContent requests (up to 20 per HTTP call)
+  const BATCH_SIZE = 20;
   for (let i = 0; i < texts.length; i += BATCH_SIZE) {
     const chunkBatch = texts.slice(i, i + BATCH_SIZE);
-    const batchResults = await Promise.all(
+    try {
+      const res = await ai.models.embedContent({
+        model: EMBEDDING_MODEL,
+        contents: chunkBatch,
+        config: {
+          outputDimensionality: dimension,
+        },
+      });
+      const batchVectors = res.embeddings?.map((item) => item.values ?? []) ?? [];
+      if (batchVectors.length === chunkBatch.length && batchVectors.every((v) => v.length > 0)) {
+        results.push(...batchVectors);
+        continue;
+      }
+    } catch (batchErr) {
+      console.warn("[Gemini] Batch embedContent failed, falling back to concurrent single embeds:", batchErr);
+    }
+
+    const fallbackResults = await Promise.all(
       chunkBatch.map(async (content) => {
-        const res = await ai.models.embedContent({
+        const single = await ai.models.embedContent({
           model: EMBEDDING_MODEL,
           contents: content,
           config: {
             outputDimensionality: dimension,
           },
         });
-        return res.embeddings?.[0]?.values ?? [];
+        return single.embeddings?.[0]?.values ?? [];
       })
     );
-    results.push(...batchResults);
+    results.push(...fallbackResults);
   }
 
   return results;
@@ -811,41 +960,31 @@ export async function analyzeResumeAtsWithGemini(params: {
     );
   }
 
-  const systemInstruction = `You are a Principal Technical Recruiter, ATS Parsing Specialist, and Career Coach evaluating engineering resumes.
-Evaluate the candidate's resume STRICTLY and HONESTLY for the given target role (and job description, if provided).
-
-Critical Rules:
-1. NEVER hallucinate skills, certifications, companies, projects, or metrics that are not present in the resume text.
-2. In "example_rewrite", rewrite using ONLY real context from the resume (use placeholders like [X%] or [N users] ONLY if the metric is missing so the candidate knows what to measure).
-3. Ground your keyword analysis and formatting feedback in both the resume text and the deterministic rule-based signals provided.
-4. "improvement_suggestions" must cover each of the 4 sections ("Summary", "Skills", "Projects", "Experience") with actionable, concrete recommendations.
-5. "priority_action_plan" must contain exactly the top 5 highest-impact actions ranked 1 to 5.
-6. Be realistic with ATS scoring (0-100): an average unoptimized student resume typically scores 45-68; strong tailored resumes score 75-92.`;
+  const systemInstruction = `Technical Recruiter & ATS Specialist. Evaluate honestly for the target role (no hallucinated skills/metrics).
+Output rules for speed and clarity:
+1. "strengths" & "weaknesses": 3-4 crisp bullets (max 15 words each).
+2. "found_keywords" & "missing_keywords": up to 8 concise terms each (complementing the rule signals).
+3. "formatting_feedback": 1-2 brief ATS layout observations beyond the rule checks.
+4. "improvement_suggestions": cover all 4 sections ("Summary", "Skills", "Projects", "Experience") with concise issue, suggestion, and a 1-sentence example_rewrite (use [X%] or [N users] placeholders ONLY if metrics are missing).
+5. "priority_action_plan": top 5 ranked actions (1-5), concise action and reason (max 14 words each).
+6. Score 0-100 realistically (avg unoptimized student: 45-68; strong tailored: 75-92).`;
 
   const promptContent = [
-    `TARGET ROLE: ${targetRole}`,
-    jobDescription ? `TARGET JOB DESCRIPTION:\n${jobDescription.slice(0, 5000)}` : "TARGET JOB DESCRIPTION: Not provided (evaluate against standard industry expectations for the target role).",
-    `DETERMINISTIC RULE-BASED ATS CHECKS:
-- Word count: ${ruleSignals.wordCount}
-- Detected sections: ${ruleSignals.detectedSections.join(", ") || "None"}
-- Missing sections: ${ruleSignals.missingSections.join(", ") || "None"}
-- Contact signals: Email=${ruleSignals.contactInfo.hasEmail}, Phone=${ruleSignals.contactInfo.hasPhone}, LinkedIn=${ruleSignals.contactInfo.hasLinkedIn}, GitHub/Portfolio=${ruleSignals.contactInfo.hasGitHubOrPortfolio}
-- Bullet lines detected: ${ruleSignals.bulletCount}
-- Quantified metrics detected: ${ruleSignals.metricsCount}
-- Strong action verbs used: ${ruleSignals.actionVerbCount}
-- Deterministic Formatting Score: ${ruleSignals.formattingScore}/100
-- Role Keywords Found (${ruleSignals.keywordMatchPercent}% match): ${ruleSignals.foundKeywords.join(", ") || "None"}
-- Role Keywords Missing: ${ruleSignals.missingKeywords.join(", ") || "None"}`,
-    `CANDIDATE RESUME TEXT:\n${resumeText.slice(0, 9000)}`,
-  ].join("\n\n");
+    `ROLE: ${targetRole}`,
+    jobDescription ? `JD:\n${jobDescription.slice(0, 3000)}` : "",
+    `RULE SIGNALS: words=${ruleSignals.wordCount}, sections=[${ruleSignals.detectedSections.join(",")}], missing=[${ruleSignals.missingSections.join(",")}], metrics=${ruleSignals.metricsCount}, verbs=${ruleSignals.actionVerbCount}, fmt=${ruleSignals.formattingScore}/100, kwMatch=${ruleSignals.keywordMatchPercent}%, found=[${ruleSignals.foundKeywords.slice(0, 12).join(",")}], missingKw=[${ruleSignals.missingKeywords.slice(0, 12).join(",")}]`,
+    `RESUME:\n${resumeText.slice(0, 6500)}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 
   try {
     const response = await generateFastJsonContent(ai, {
       contents: promptContent,
       systemInstruction,
       responseSchema: ATS_RESPONSE_SCHEMA,
-      temperature: 0.2,
-      maxOutputTokens: 1600,
+      temperature: 0.15,
+      maxOutputTokens: 1050,
       timeoutMs: 12000,
     });
 
@@ -1027,38 +1166,28 @@ export async function rewriteResumeSectionWithGemini(params: {
 
   const sectionLabel = SECTION_LABELS[sectionType];
 
-  const systemInstruction = `You are an Expert Technical Resume Coach and ATS Optimization Editor.
-Rewrite the student's ${sectionLabel} so it aligns strongly with the target role: "${targetRole}".
-
-CRITICAL HONESTY & QUALITY RULES (MUST OBEY):
-1. NEVER invent fake companies, fake job titles, fake degrees, fake metrics, or technologies/tools that the student did not mention in the provided text.
-2. When quantitative impact/metrics are missing from the student's draft, insert clean placeholders such as [X%], [N ms], [N users], or [N hours/week] in the rewritten text, and provide a short practical tip in "metric_tip" explaining what number the student should verify and fill in.
-3. If the student already supplied real metrics in their draft, preserve those exact numbers faithfully and note how they strengthen ATS/recruiter scannability.
-4. Use strong action verbs, clear technical architecture/implementation phrasing, and natural ATS-friendly wording appropriate for ${sectionLabel}.
-5. Return EXACTLY 2 distinct variations inside "variations":
-   - Variation 1 label: "Concise & Impactful" (tight, punchy phrasing optimized for fast recruiter & ATS scanning)
-   - Variation 2 label: "Technical & Detailed" (highlights architecture, implementation flow, and engineering depth)
-6. Keep "explanation" brief (2-3 clear sentences explaining what phrasing, structure, and ATS alignment improvements were made).`;
+  const systemInstruction = `Technical Resume Coach. Rewrite the student's ${sectionLabel} for target role: "${targetRole}".
+Rules:
+1. Never invent companies, titles, metrics, or unmentioned tools. Use [X%], [N ms], or [N users] placeholders only when metrics are missing, with a short metric_tip.
+2. Preserve existing verified metrics.
+3. Return EXACTLY 2 concise variations ("Concise & Impactful" and "Technical & Detailed") and a 2-sentence explanation.`;
 
   const missingKwText =
     analysisContext?.missingKeywords && analysisContext.missingKeywords.length > 0
-      ? `MISSING KEYWORDS FROM ATS REPORT (weave in ONLY if genuinely supported by the student's text; otherwise do NOT force fake skills): ${analysisContext.missingKeywords.slice(0, 12).join(", ")}`
+      ? `MISSING KEYWORDS (use ONLY if supported): ${analysisContext.missingKeywords.slice(0, 10).join(", ")}`
       : "";
 
   const weaknessesText =
     analysisContext?.weaknesses && analysisContext.weaknesses.length > 0
-      ? `IDENTIFIED GAPS FROM REPORT:\n- ${analysisContext.weaknesses.slice(0, 4).join("\n- ")}`
+      ? `GAPS: ${analysisContext.weaknesses.slice(0, 3).join(" | ")}`
       : "";
 
   const promptContent = [
-    `SECTION TYPE: ${sectionLabel} (${sectionType})`,
-    `TARGET ROLE: ${targetRole}`,
-    jobDescription
-      ? `TARGET JOB DESCRIPTION:\n${jobDescription.slice(0, 4000)}`
-      : "TARGET JOB DESCRIPTION: Not provided (optimize for standard industry expectations of the target role).",
+    `SECTION: ${sectionLabel} | ROLE: ${targetRole}`,
+    jobDescription ? `JD:\n${jobDescription.slice(0, 2500)}` : "",
     missingKwText,
     weaknessesText,
-    `ORIGINAL STUDENT RESUME TEXT TO IMPROVE:\n${originalText.slice(0, 6000)}`,
+    `ORIGINAL TEXT:\n${originalText.slice(0, 4000)}`,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -1068,8 +1197,8 @@ CRITICAL HONESTY & QUALITY RULES (MUST OBEY):
       contents: promptContent,
       systemInstruction,
       responseSchema: SECTION_REWRITE_RESPONSE_SCHEMA,
-      temperature: 0.3,
-      maxOutputTokens: 700,
+      temperature: 0.25,
+      maxOutputTokens: 550,
       timeoutMs: 10000,
     });
 
